@@ -108,6 +108,10 @@ description: "理解和处理 API 错误"
 | `DRIVE_DELETE_BLOCKED` | 文件夹中有您无权删除的条目，所以没有删除任何内容。`data` 列出阻止删除的条目：见[删除条目](/features/memorylake/api-reference/library/delete-item#错误) |
 | `DRIVE_SYSTEM_FOLDER_PROTECTED` | 不允许对这个系统文件夹执行该操作，例如删除文件库根目录或空间的顶层文件夹 |
 | `DRIVE_REPLACE_STOPPED_INHERITANCE` | `name_conflict_strategy: replace` 要替换的文件已停止从所在文件夹继承权限。未写入任何内容 |
+| `DRIVE_PERSONAL_ACCOUNT_NO_GRANTS` | 个人账号只有所有者一人，不能修改其条目的访问权限 |
+| `DRIVE_SYSTEM_GRANT_LOCKED` | 这项权限由系统设置，不能在这里修改或移除 |
+| `DRIVE_GRANT_EXCEEDS_OWN_PERMISSIONS` | 要授予的权限包含您自己在该条目上没有的操作。见[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)中的 `capabilities.grantable` |
+| `DRIVE_GRANTEE_NOT_MEMBER` | 要授权的成员或组不在本团队中 |
 | `INVALID_ARGUMENT` | 无效输入：参数校验失败、类型不匹配或请求体格式错误 |
 | `CONNECTOR_NOT_LINKED` | 第三方连接器（WPS、飞书等）尚未授权 |
 | `STATE_NOT_READY` | 资源存在但当前状态不允许执行此操作 |

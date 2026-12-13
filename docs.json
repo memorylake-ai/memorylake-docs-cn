@@ -181,7 +181,6 @@
                   "features/memorylake/api-reference/library/delete-item-xattrs",
                   {
                     "group": "条目访问权限",
-                    "tag": "预览",
                     "pages": [
                       "features/memorylake/api-reference/library/get-item-access",
                       "features/memorylake/api-reference/library/grant-item-access",

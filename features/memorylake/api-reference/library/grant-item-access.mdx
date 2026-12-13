@@ -1,7 +1,6 @@
 ---
 title: "授予条目访问权限"
 description: "给成员、组或全员授予一个文件库条目上的权限"
-noindex: true
 ---
 
 ```
@@ -13,7 +12,7 @@ PUT /openapi/memorylake/api/v1/drives/items/{item_id}/access
 响应是修改后条目的访问权限，与[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)返回的相同。修改已完成但没能读回访问权限时，仍返回 `200`，带 `access_unavailable: true`，没有 `entries`：几秒后用「查看条目访问权限」获取即可，不需要再发一次修改。
 
 <Note>
-**预览。** 此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
+此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
 </Note>
 
 <Note>

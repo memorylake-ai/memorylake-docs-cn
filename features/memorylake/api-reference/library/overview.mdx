@@ -163,6 +163,8 @@ def upload_file_to_library(path: str, parent_item_id: str = "MY_SPACE") -> str:
 
 以后可能新增取值：遇到不认识的请忽略。
 
+查看或修改谁可以访问某个条目，请使用[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)、[授予条目访问权限](/features/memorylake/api-reference/library/grant-item-access)、[移除条目访问权限](/features/memorylake/api-reference/library/remove-item-access)和[设置条目继承](/features/memorylake/api-reference/library/set-item-inheritance)。条目权限未开启时，它们返回 `403 FEATURE_NOT_ENABLED`。
+
 ## 接口列表
 
 <CardGroup cols={2}>
@@ -192,5 +194,21 @@ def upload_file_to_library(path: str, parent_item_id: str = "MY_SPACE") -> str:
 
 <Card title="批量删除条目" icon="trash-can" href="/features/memorylake/api-reference/library/batch-delete-items">
 一次请求删除最多 100 个文件或文件夹。
+</Card>
+
+<Card title="查看条目访问权限" icon="user-lock" href="/features/memorylake/api-reference/library/get-item-access">
+查看谁可以访问一个条目，以及您能改动什么。
+</Card>
+
+<Card title="授予条目访问权限" icon="user-plus" href="/features/memorylake/api-reference/library/grant-item-access">
+给成员、组或全员授予条目上的权限。
+</Card>
+
+<Card title="移除条目访问权限" icon="user-minus" href="/features/memorylake/api-reference/library/remove-item-access">
+移除设置在条目上的访问权限。
+</Card>
+
+<Card title="设置条目继承" icon="sitemap" href="/features/memorylake/api-reference/library/set-item-inheritance">
+停止或恢复从上层文件夹继承访问权限。
 </Card>
 </CardGroup>

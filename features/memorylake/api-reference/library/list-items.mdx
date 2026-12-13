@@ -71,7 +71,7 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/MY
     <ResponseField name="updated_at" type="string">最后更新时间戳</ResponseField>
     <ResponseField name="x_attrs" type="object">扩展属性（字符串到字符串的映射）。以 `_sys.` 开头的键是只读的[系统属性](/features/memorylake/api-reference/library/overview#系统属性)。</ResponseField>
     <ResponseField name="perms" type="string[]">您对这个条目的权限，例如 `memorylake:drive_item:read`。[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时出现，关闭时没有。您不能对该条目做任何操作时为空数组。</ResponseField>
-    <ResponseField name="no_inherit" type="boolean">条目停止从父文件夹继承权限时为 `true`：只有设置在它上面（对文件夹而言，还有设置在其内部）的权限生效。缺失表示 `false`。团队空间和个人空间始终为 `true`。个人账号的 My Space 现在新建的为 `true`；条目权限上线之前建的可能仍为 `false`。</ResponseField>
+    <ResponseField name="no_inherit" type="boolean">条目停止从父文件夹继承权限时为 `true`：只有设置在它上面（对文件夹而言，还有设置在其内部）的权限生效。缺失表示 `false`。团队空间和个人空间始终为 `true`。个人账号的 My Space 现在新建的为 `true`；条目权限上线之前建的可能仍为 `false`。用[设置条目继承](/features/memorylake/api-reference/library/set-item-inheritance)修改。</ResponseField>
   </Expandable>
   </ResponseField>
   <ResponseField name="continuation_token" type="string">下一页的令牌。当为最后一页时，该字段缺失或为 `null`。</ResponseField>

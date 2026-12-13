@@ -1,7 +1,6 @@
 ---
 title: "查看条目访问权限"
 description: "查看谁可以访问一个文件库条目、每项权限从哪里来，以及您能改动什么"
-noindex: true
 ---
 
 ```
@@ -13,7 +12,7 @@ GET /openapi/memorylake/api/v1/drives/items/{item_id}/access
 授权对象只给出 ID：如何对应到成员、角色和用户组，见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。继承来源的文件夹只有在您能打开时才给出名称。个人账号中什么都不能改：`can_grant` 和 `can_set_inherit` 为 `false`，`grantable` 为空。
 
 <Note>
-**预览。** 此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
+此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
 </Note>
 
 <Note>
