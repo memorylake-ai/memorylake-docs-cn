@@ -1,6 +1,7 @@
 ---
 title: "删除条目扩展属性"
 description: "从文件库条目中移除指定的扩展属性键"
+hideFooterPagination: true
 ---
 
 ```
@@ -14,11 +15,13 @@ DELETE /openapi/memorylake/api/v1/drives/items/{item_id}/xattrs?key={comma-separ
 </Warning>
 
 <Note>
-系统保留的 xattr 键不能删除；在 `key` 列表中包含它们会被拒绝。系统根文件夹（`My Space`、`WPS Space`、`Lark Space`）完全拒绝 xattr 删除并返回 `403`。
+以 `_sys.` 开头的键是只读的[系统属性](/features/memorylake/api-reference/library/overview#系统属性)：在 `key` 列表中包含它们不会产生任何效果 — 它们会被静默忽略。文件库根目录下的直接子文件夹（`Team Space`、`My Space`、个人空间、`WPS Space`、`Lark Space`）完全拒绝 xattr 删除并返回 `403`。
 </Note>
 
 <Note>
 **所需权限：** [`drive:item_modify`](/features/team-collaboration/permission-reference#编辑文件) · `service`
+
+[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对该条目的权限决定（`memorylake:drive_item:modify`），上面的角色权限不再适用。
 </Note>
 
 ### 路径参数
@@ -30,7 +33,7 @@ DELETE /openapi/memorylake/api/v1/drives/items/{item_id}/xattrs?key={comma-separ
 ### 查询参数
 
 <ParamField query="key" type="string" required>
-要删除的 xattr 键列表，以逗号分隔，例如 `key=tenant_id,review_status`。至少需要一个键。
+要删除的 xattr 键列表，以逗号分隔，例如 `key=tenant_id,review_status`；每个键前后的空格会被忽略。至少需要一个键。
 </ParamField>
 
 <RequestExample>

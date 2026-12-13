@@ -21,6 +21,8 @@ POST /openapi/memorylake/api/v1/drives/items
 <Note>
 **所需权限：** [`drive:item_add`](/features/team-collaboration/permission-reference#上传和创建文件) · `service`
 
+[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对相关条目的权限决定（在父文件夹中创建条目需要对该文件夹有 `memorylake:drive_item:add`），上面的角色权限不再适用。
+
 **流程说明（文件模式）：** 以 `item_type: "file"` 模式调用此接口是文件库上传流程的第 2 步；第 1 步是[创建上传会话](/features/memorylake/api-reference/library/create-upload)（相同权限）。如需让文件出现在项目中，请调用[导入文档](/features/memorylake/api-reference/v3-documents/import-documents) — 该操作还额外需要 [`project:doc_add`](/features/team-collaboration/permission-reference#向项目添加文档) 权限。
 </Note>
 
@@ -49,7 +51,7 @@ POST /openapi/memorylake/api/v1/drives/items
 </ParamField>
 
 <ParamField body="x_attrs" type="object">
-扩展属性 — 用于存放调用方自定义元数据的 `字符串 → 字符串` 映射。
+扩展属性 — 用于存放调用方自定义元数据的 `字符串 → 字符串` 映射。以 `_sys.` 开头的键是只读的[系统属性](/features/memorylake/api-reference/library/overview#系统属性)，会被静默忽略。
 </ParamField>
 
 </Tab>
@@ -103,6 +105,11 @@ POST /openapi/memorylake/api/v1/drives/items
 - `replace` — 删除现有文件并创建新文件。会签发**新的 `item_id`**；此前对旧 ID 的引用将失效。
 
 `overwrite` 和 `replace` 只作用于已存在的**文件**：同名条目是文件夹时，请求会失败。
+
+另有两种冲突以 `409` 失败，且不写入任何内容：
+
+- `replace`：已有文件已停止从所在文件夹继承权限（其 `no_inherit` 为 `true`）时，返回 `409 DRIVE_REPLACE_STOPPED_INHERITANCE`。
+- `overwrite` 和 `replace`：在检查完您的权限之后、写入之前，这个名称被另一个条目占用时，返回 `409 DRIVE_ITEM_CONFLICT`。可以放心重试。
 </ParamField>
 
 <Warning>
@@ -110,7 +117,7 @@ POST /openapi/memorylake/api/v1/drives/items
 </Warning>
 
 <ParamField body="x_attrs" type="object">
-扩展属性 — 用于存放调用方自定义元数据的 `字符串 → 字符串` 映射。
+扩展属性 — 用于存放调用方自定义元数据的 `字符串 → 字符串` 映射。以 `_sys.` 开头的键是只读的[系统属性](/features/memorylake/api-reference/library/overview#系统属性)，会被静默忽略。
 </ParamField>
 
 </Tab>

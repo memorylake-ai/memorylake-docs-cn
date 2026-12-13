@@ -178,7 +178,17 @@
                   "features/memorylake/api-reference/library/delete-item",
                   "features/memorylake/api-reference/library/batch-delete-items",
                   "features/memorylake/api-reference/library/set-item-xattrs",
-                  "features/memorylake/api-reference/library/delete-item-xattrs"
+                  "features/memorylake/api-reference/library/delete-item-xattrs",
+                  {
+                    "group": "条目访问权限",
+                    "tag": "预览",
+                    "pages": [
+                      "features/memorylake/api-reference/library/get-item-access",
+                      "features/memorylake/api-reference/library/grant-item-access",
+                      "features/memorylake/api-reference/library/remove-item-access",
+                      "features/memorylake/api-reference/library/set-item-inheritance"
+                    ]
+                  }
                 ]
               },
               {

@@ -112,6 +112,57 @@ def upload_file_to_library(path: str, parent_item_id: str = "MY_SPACE") -> str:
 `overwrite` 和 `replace` 并非同义。`overwrite` 保留原有的 `item_id`；`replace` 会签发一个新的。两者都不会重新处理此前已从该文件导入的项目文档 — 如需索引新内容，请重新调用[导入文档](/features/memorylake/api-reference/v3-documents/import-documents)。
 </Warning>
 
+另有两种冲突返回 `409`，且不写入任何内容：
+
+- `replace`：已有文件已停止从所在文件夹继承权限（其 `no_inherit` 为 `true`）时，返回 `409 DRIVE_REPLACE_STOPPED_INHERITANCE`。
+- `overwrite` 和 `replace`：在检查完您的权限之后、写入之前，这个名称被另一个条目占用时，返回 `409 DRIVE_ITEM_CONFLICT`。可以放心重试。
+
+## 系统属性
+
+`x_attrs` 中以 `_sys.` 开头的键是系统属性。它们由平台设置，只读：通过[设置条目扩展属性](/features/memorylake/api-reference/library/set-item-xattrs)或[删除条目扩展属性](/features/memorylake/api-reference/library/delete-item-xattrs)写入或删除它们，或在[创建条目](/features/memorylake/api-reference/library/create-item)时在 `x_attrs` 中传入它们，都会被静默忽略。
+
+| 键 | 含义 |
+|---|---|
+| `_sys.thumbnail_uri` | 文件缩略图的临时链接。[列出条目](/features/memorylake/api-reference/library/list-items)默认带上它。 |
+| `_sys.source` | 导入的文件来自哪里 |
+| `_sys.origin_driver` | 条目来自哪个系统，例如 `internal` 或 `wps-doclib` |
+| `_sys.origin_type` | 条目在该系统中的类型 |
+| `_sys.item_type` | 条目是什么：`team_space`、`personal_space`、`my_space` 或 `connector_space`。只出现在这几种空间上，也就是文件库根目录下的直接子文件夹。 |
+| `_sys.item_principal` | 空间属于谁：一个 JSON 字符串，例如 `{"type":"member","id":"user::123"}`，其中 `type` 为 `tenant`、`member` 或 `connector`。凡有 `_sys.item_type` 的地方都有它。 |
+
+无论您请求哪些键，只要适用，`_sys.item_type` 和 `_sys.item_principal` 总会带上。以后可能新增键和取值：遇到不认识的请忽略。
+
+## 条目权限
+
+条目权限按部署开启。开启后，访问权限设置在文件和文件夹上：设置在文件夹上的权限作用于其中的全部内容，除非某个条目停止从父文件夹继承（其 `no_inherit` 为 `true`）。这时您能对一个条目做什么，取决于您对这个条目的权限，而不是您的角色：
+
+- [获取条目](/features/memorylake/api-reference/library/get-item)和[列出条目](/features/memorylake/api-reference/library/list-items)返回的每个条目都带有 `perms`，即您对它的权限。它们决定您能对该条目做什么；接口页面「所需权限」中列出的角色权限（例如 `drive:item_read`）对它不再适用。
+- 条目在您的文件库中，但您既不能打开、也不能路过它时，返回 `403 DRIVE_ITEM_ACCESS_DENIED`。列表中不会出现这样的条目。
+
+条目权限关闭时没有 `perms`。开启之前也可能出现 `perms`，此时它不起任何作用。
+
+| `perms` 中的值 | 您可以做什么 |
+|---|---|
+| `memorylake:drive_item:read` | 查看、打开和下载条目；列出文件夹的内容 |
+| `memorylake:drive_item:modify` | 重命名，修改其内容或扩展属性 |
+| `memorylake:drive_item:add` | 在这个文件夹中创建、上传或导入条目 |
+| `memorylake:drive_item:delete` | 删除它 |
+| `memorylake:drive_item:assign` | 管理谁可以访问它 |
+| `memorylake:drive_item:inherit` | 停止或恢复从父文件夹继承权限 |
+| `memorylake:drive_item:traverse` | 仅可路过：团队空间或个人空间中您无法读取的文件夹，但其下某一层有授予您的内容。此时它是唯一的值。列出这个文件夹只会看到通往授权内容的条目，也可以获取它的详情，但不能对它做其他任何操作。 |
+
+`perms` 为空表示您不能对该条目做任何操作。有些权限在条目所在的位置上一律不给，无论您有什么访问权限，这些权限都不会出现：
+
+| 条目 | 不会出现的权限 |
+|---|---|
+| 文件库根目录 | `add`、`delete`、`assign`、`inherit` |
+| 团队空间 | `modify`、`delete`、`assign`（其访问权限在团队设置中设置）、`inherit` |
+| 个人空间，以及个人账号的 My Space | `modify`、`delete`、`inherit` |
+| 连接器的空间 | `modify`、`delete`、`assign`、`inherit` |
+| 挂载存储中的条目 | `assign`、`inherit` |
+
+以后可能新增取值：遇到不认识的请忽略。
+
 ## 接口列表
 
 <CardGroup cols={2}>

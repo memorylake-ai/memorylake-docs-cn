@@ -1,0 +1,149 @@
+---
+title: "查看条目访问权限"
+description: "查看谁可以访问一个文件库条目、每项权限从哪里来，以及您能改动什么"
+noindex: true
+---
+
+```
+GET /openapi/memorylake/api/v1/drives/items/{item_id}/access
+```
+
+列出谁可以访问一个文件或文件夹：直接设置在它上面的权限，以及从上层文件夹继承来的权限（一直到最近的停止继承的文件夹为止）。`capabilities` 以及每一项的 `can_change` / `can_remove` 说明您能改动什么。
+
+授权对象只给出 ID：如何对应到成员、角色和用户组，见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。继承来源的文件夹只有在您能打开时才给出名称。个人账号中什么都不能改：`can_grant` 和 `can_set_inherit` 为 `false`，`grantable` 为空。
+
+<Note>
+**预览。** 此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
+</Note>
+
+<Note>
+**所需权限：** 对该条目的 `memorylake:drive_item:read`。这是条目上的权限，不是角色权限：它列在条目的 `perms` 中。
+</Note>
+
+### 路径参数
+
+<ParamField path="item_id" type="string" required>
+文件或文件夹的 ID。不接受 `MY_SPACE` 等别名。
+</ParamField>
+
+<RequestExample>
+```bash cURL
+curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5/access' \
+  -H 'Authorization: Bearer sk_xxxxxx'
+```
+</RequestExample>
+
+### 响应
+
+<ResponseField name="data" type="object">
+<Expandable title="条目访问权限">
+  <ResponseField name="item_id" type="string">条目 ID</ResponseField>
+  <ResponseField name="space_type" type="string">条目本身是一个空间时，是哪一种：`team_space`（团队空间）、`personal_space`（成员的个人空间）、`my_space`（个人账号的 My Space）或 `connector_space`（已连接的文件库）。其他条目没有此字段。请用它区分空间，不要用名称，名称会随界面语言变化。</ResponseField>
+  <ResponseField name="no_inherit" type="boolean">条目是否停止从父文件夹继承权限。用[设置条目继承](/features/memorylake/api-reference/library/set-item-inheritance)修改。</ResponseField>
+  <ResponseField name="capabilities" type="object">
+  您能对该条目的访问权限做什么。您刚改过自己的权限时，几秒内这里可能仍反映改动之前的权限。
+  <Expandable title="capabilities">
+    <ResponseField name="can_grant" type="boolean">您能否在该条目上授予权限：您对它有 `memorylake:drive_item:assign`，且它不是文件库根目录、团队空间本身（其访问权限在团队设置中设置）、已连接的文件库本身或挂载存储中的条目。个人账号中始终为 `false`，因为个人账号只有所有者一人。</ResponseField>
+    <ResponseField name="can_set_inherit" type="boolean">您能否停止或恢复该条目的继承。只有拥有文件库管理权限的调用者才可能为 `true`：`memorylake:drive_item:inherit` 无法授予。文件库根目录、各空间、已连接的文件库和挂载存储中的条目上始终为 `false`，个人账号中也是。</ResponseField>
+    <ResponseField name="grantable" type="string[]">您可以放进 `granted` 的权限 ID：先是您在该条目上拥有其全部单项的每个[权限包](/features/memorylake/api-reference/library/grant-item-access#权限包与单项权限)，再是这样的每个单项。按您对该条目的全部访问权限计算，包括您不能用在条目本身、但会传给其内部内容的权限（个人空间的所有者可以在空间上授予 `pkg:memorylake:drive_item_write`），所以可能比条目的 `perms` 多。`can_grant` 为 `false` 时为空。</ResponseField>
+  </Expandable>
+  </ResponseField>
+  <ResponseField name="entries" type="array">
+  每个授权对象的访问权限，不分页。`access_unavailable` 为 `true` 时没有此字段。
+
+  每个授权对象最多有一项直接权限，包含直接授予它在该条目上的全部权限。继承权限可能有多项：上层每个文件夹各一项，前提是这项授权既不被它的直接权限包含，也不被它的其他继承权限包含。一项权限被另一项包含，是指另一项的 `perms` 包含它的全部 `perms`，或另一项的 `granted` 包含它的全部 `granted`（对于含有无法授予的 ID 的权限，只按后一种方式判断）。`perms` 相同的多项只列最近的文件夹那一项。所以请按 `subject`、`source` 和 `perms` 区分各项。
+
+  顺序：先直接权限，后继承权限。每组内先系统设置的，然后依次是全员、组和成员，再按 ID 排序；同一授权对象的多项继承权限，最近的文件夹在前。
+  <Expandable title="访问权限项">
+    <ResponseField name="subject" type="object">谁拥有这项权限：`type`（`member`、`group` 或 `all`）和 `id`（`all` 没有）。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。</ResponseField>
+    <ResponseField name="source" type="string">`direct`：直接设置在该条目上。`inherited`：从上层文件夹继承。</ResponseField>
+    <ResponseField name="granted" type="string[]">这项权限授予的权限 ID，保持授予时的写法：权限包、单项权限或两者都有，按此顺序。直接权限是授予该对象在本条目上的全部权限；继承权限是在来源文件夹上授予的权限。团队设置中设置的权限按团队设置的写法给出。在别处写入的权限可能含有其他 ID（本服务不认识的权限包、`*`、`memorylake:drive_item:inherit`）：它们排在最后、原样给出，不会让 `perms` 多出任何东西，而且只有拥有文件库管理权限的调用者才能修改或移除这样的权限。</ResponseField>
+    <ResponseField name="perms" type="string[]">`granted` 实际给出的操作，权限包按其包含的操作展开，每个只出现一次，顺序为 `read`、`modify`、`add`、`delete`、`assign`。不会出现 `memorylake:drive_item:inherit`，本服务不认识的 ID 也不计入。这里只是这一项权限，所以可能和条目自身的 `perms` 不同：后者是您的权限，即您的全部访问权限合在一起，再去掉该位置上谁都不能做的操作。</ResponseField>
+    <ResponseField name="inherited_from" type="object">
+    仅 `inherited` 有：授予这项权限的最近的文件夹。
+    <Expandable title="inherited_from">
+      <ResponseField name="item_id" type="string">文件夹 ID。您不能打开它时没有此字段。</ResponseField>
+      <ResponseField name="name" type="string">文件夹名称。您不能打开它时没有此字段。</ResponseField>
+      <ResponseField name="readable" type="boolean">您能否打开这个文件夹。为 `false` 时，请显示为「上层文件夹」，不提供跳转。</ResponseField>
+      <ResponseField name="is_root" type="boolean">权限来自文件库根目录时为 `true`，根目录没有可跳转的访问权限设置。只指根目录，从不指空间。</ResponseField>
+      <ResponseField name="space_type" type="string">文件夹本身是一个空间且您能打开它时，是哪一种，取值同上面的 `space_type`。其他情况没有此字段。</ResponseField>
+    </Expandable>
+    </ResponseField>
+    <ResponseField name="system_set" type="boolean">这项权限由系统设置，或由团队设置设置（见 `managed_by`）时为 `true`。直接设置在本条目上的这类权限是锁定的：不能在这里修改或移除。</ResponseField>
+    <ResponseField name="managed_by" type="string">仅团队设置中设置的权限有：`team_settings`，即团队设置中「谁可以访问团队空间、在其中能做什么」的选择。请在团队设置中修改，不要在这里改。</ResponseField>
+    <ResponseField name="can_change" type="boolean">您能否修改这项权限：您能在该条目上授权，并且拥有 `perms` 中的每个操作（`granted` 含有无法授予的 ID 时，需要拥有全部条目操作）。能改成什么见 `capabilities.grantable`。继承权限和锁定的权限始终为 `false`。</ResponseField>
+    <ResponseField name="can_remove" type="boolean">您能否移除这项权限，条件同 `can_change`。</ResponseField>
+  </Expandable>
+  </ResponseField>
+  <ResponseField name="access_unavailable" type="boolean">只出现在修改操作（[授予](/features/memorylake/api-reference/library/grant-item-access)、[移除](/features/memorylake/api-reference/library/remove-item-access)、[设置继承](/features/memorylake/api-reference/library/set-item-inheritance)）的响应中：修改已完成，但没能读回条目的访问权限时为 `true`。此时没有 `entries`，`capabilities` 是修改之前的值。几秒后调用本接口获取即可，不需要再发一次修改。</ResponseField>
+</Expandable>
+</ResponseField>
+
+<ResponseExample>
+```json Success (200)
+{
+  "success": true,
+  "data": {
+    "item_id": "sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5",
+    "no_inherit": false,
+    "capabilities": {
+      "can_grant": true,
+      "can_set_inherit": false,
+      "grantable": [
+        "pkg:memorylake:drive_item_read",
+        "pkg:memorylake:drive_item_write",
+        "pkg:memorylake:drive_item_manage",
+        "memorylake:drive_item:read",
+        "memorylake:drive_item:modify",
+        "memorylake:drive_item:add",
+        "memorylake:drive_item:delete",
+        "memorylake:drive_item:assign"
+      ]
+    },
+    "entries": [
+      {
+        "subject": { "type": "member", "id": "user::42fbbd89934900ebbc74814c49f009d2" },
+        "source": "direct",
+        "granted": ["pkg:memorylake:drive_item_write"],
+        "perms": [
+          "memorylake:drive_item:read",
+          "memorylake:drive_item:modify",
+          "memorylake:drive_item:add",
+          "memorylake:drive_item:delete"
+        ],
+        "system_set": false,
+        "can_change": true,
+        "can_remove": true
+      },
+      {
+        "subject": { "type": "all" },
+        "source": "inherited",
+        "granted": ["pkg:memorylake:drive_item_read"],
+        "perms": ["memorylake:drive_item:read"],
+        "inherited_from": {
+          "item_id": "sc-5c6bf0f82d624a20a6fa4696997bdd46:9e1f2a3b4c5d6e7f80",
+          "name": "HR",
+          "readable": true,
+          "is_root": false
+        },
+        "system_set": false,
+        "can_change": false,
+        "can_remove": false
+      }
+    ]
+  }
+}
+```
+</ResponseExample>
+
+### 错误
+
+按检查顺序列出：
+
+| 状态码 | `error_code` | 何时返回 |
+|---|---|---|
+| 403 | `FEATURE_NOT_ENABLED` | 当前部署未开启条目权限。拥有文件库管理权限的调用者不会被拒绝。 |
+| 404 | `NOT_FOUND` | 您的文件库中没有这个条目，或它已在回收站中 |
+| 403 | `DRIVE_ITEM_ACCESS_DENIED` | 您不能打开的条目，包括只能路过、用来到达共享给您的内容的文件夹 |
+| 403 | `DRIVE_SYSTEM_FOLDER_PROTECTED` | 文件库根目录 |
+| 503 | `AUTHORIZATION_UNAVAILABLE` | 暂时无法读取访问权限。不会返回 `Retry-After`：等几秒后再发送一次相同的请求。 |

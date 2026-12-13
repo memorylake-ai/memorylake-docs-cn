@@ -108,8 +108,8 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v1/projects/proj-
           <ResponseField name="approx_ndv" type="integer">近似不同值数量</ResponseField>
           <ResponseField name="min_value" type="string">最小值（字符串编码）</ResponseField>
           <ResponseField name="max_value" type="string">最大值（字符串编码）</ResponseField>
-          <ResponseField name="examples" type="object[]">列中的原始值示例</ResponseField>
-          <ResponseField name="display_examples" type="object[]">格式化/显示值示例</ResponseField>
+          <ResponseField name="examples" type="object[]">列中的原始值示例，最多 5 个</ResponseField>
+          <ResponseField name="display_examples" type="object[]">格式化/显示值示例，最多 5 个</ResponseField>
           <ResponseField name="semantic_comment" type="string">模型推断的列语义注释</ResponseField>
           <ResponseField name="has_hierarchy" type="boolean">该列是否参与行层次结构</ResponseField>
         </Expandable>

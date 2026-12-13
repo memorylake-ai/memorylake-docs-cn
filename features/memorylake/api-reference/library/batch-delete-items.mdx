@@ -19,12 +19,18 @@ POST /openapi/memorylake/api/v1/drives/items/delete
 
 <Note>
 **所需权限：** [`drive:item_delete`](/features/team-collaboration/permission-reference#删除文件) · `service`
+
+[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对该条目的权限决定（`memorylake:drive_item:delete`），上面的角色权限不再适用。
 </Note>
 
 ### 请求体参数
 
 <ParamField body="item_ids" type="string[]" required>
-要删除的条目 ID 列表，每次 1 到 100 个。工作空间根目录（`MY_SPACE`）无法删除：列表中包含它时，整个请求会以 `403` 被拒绝，任何条目都不会被删除。
+要删除的条目 ID 列表，每次 1 到 100 个。工作空间根目录（`MY_SPACE`）和其他顶层文件夹无法删除：列表中包含其中之一时，整个请求会以 `403 DRIVE_SYSTEM_FOLDER_PROTECTED` 被拒绝，任何条目都不会被删除。
+</ParamField>
+
+<ParamField body="allow_missing" type="boolean" default="false">
+`true`：跳过已不存在的条目（已删除、从未存在过或在别的文件库中），删除其余条目。`false`（默认）：这样的条目可能让整个请求以 `404` 失败。批量删除的响应丢失时，请带上 `true` 重试。
 </ParamField>
 
 <RequestExample>
@@ -46,13 +52,41 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/d
 <ResponseField name="success" type="boolean">表示请求是否成功</ResponseField>
 <ResponseField name="message" type="string">可读的状态消息</ResponseField>
 
-如果某个条目删除失败，请求会立即中止并返回错误。重试前请先用[获取条目](/features/memorylake/api-reference/library/get-item)确认剩余条目的状态。
+### 要么全删，要么都不删
+
+这个请求要么删除全部条目，要么一个都不删：
+
+- 某个条目从未存在过或在别的文件库中时，任何条目都不会被删除，返回 `404`。已经删除的条目也可能如此（[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时一定如此）。带上 `allow_missing: true` 时，这些条目会被跳过，其余条目照常删除：批量删除的响应丢失时，请带上 `allow_missing: true` 重试。格式不对的 ID 无论如何都返回 `404`。
+- 对仍然存在的条目，只要有一个被拒绝，整个请求就被拒绝，无论是否带 `allow_missing`。
+- 文件夹中有您无权删除的条目时，请求以 `403 DRIVE_DELETE_BLOCKED` 被拒绝，任何内容都不会被删除。其 `data` 说明是什么阻止了删除（见下文）。
+- 文件库根目录和各空间的顶层文件夹（团队空间、个人空间、`WPS Space` 等已连接的文件库）无法删除：返回 `403 DRIVE_SYSTEM_FOLDER_PROTECTED`，任何内容都不会被删除。
+
+`DRIVE_DELETE_BLOCKED` 的 `data` 指向待删除条目中最先发现的那个被阻止的文件夹：
+
+<ResponseField name="data.item_id" type="string">无法删除的文件夹</ResponseField>
+<ResponseField name="data.blocked_items" type="array">其中您无权删除、但能看到的条目，每项含 `item_id` 和 `name`。最多 20 个。</ResponseField>
+<ResponseField name="data.hidden_blocked_count" type="integer">另有多少个您看不到的条目阻止了删除</ResponseField>
 
 <ResponseExample>
 ```json Success (200)
 {
   "success": true,
   "message": "Items deleted successfully"
+}
+```
+
+```json Blocked (403)
+{
+  "success": false,
+  "message": "文件夹里有你无权删除的内容，所以没有删除任何内容",
+  "error_code": "DRIVE_DELETE_BLOCKED",
+  "data": {
+    "item_id": "sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5",
+    "blocked_items": [
+      { "item_id": "sc-5c6bf0f82d624a20a6fa4696997bdd46:a1b2c3d4e5f6a7b8c9", "name": "salaries.xlsx" }
+    ],
+    "hidden_blocked_count": 2
+  }
 }
 ```
 </ResponseExample>
