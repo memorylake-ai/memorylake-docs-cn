@@ -54,7 +54,13 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
 
   顺序：先直接权限，后继承权限。每组内先系统设置的，然后依次是全员、组和成员，再按 ID 排序；同一授权对象的多项继承权限，最近的文件夹在前。
   <Expandable title="访问权限项">
-    <ResponseField name="subject" type="object">谁拥有这项权限：`type`（`member`、`group` 或 `all`）和 `id`（`all` 没有）。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。</ResponseField>
+    <ResponseField name="subject" type="object">
+    谁拥有这项权限。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。
+    <Expandable title="subject">
+      <ResponseField name="type" type="string">`member`：一名成员。`group`：一个角色或用户组。`all`：团队中的所有人。</ResponseField>
+      <ResponseField name="id" type="string">`member` 时为 `user::` 加上成员的 `principal_id`。`group` 时：内置角色为 `owner`、`admin` 或 `member`，自定义角色为角色的 `key`（`tenant_custom_…`），用户组为 `ug-` 加上 `group_id`。`all` 时没有。</ResponseField>
+    </Expandable>
+    </ResponseField>
     <ResponseField name="source" type="string">`direct`：直接设置在该条目上。`inherited`：从上层文件夹继承。</ResponseField>
     <ResponseField name="granted" type="string[]">这项权限授予的权限 ID，保持授予时的写法：权限包、单项权限或两者都有，按此顺序。直接权限是授予该对象在本条目上的全部权限；继承权限是在来源文件夹上授予的权限。团队设置中设置的权限按团队设置的写法给出。在别处写入的权限可能含有其他 ID（本服务不认识的权限包、`*`、`memorylake:drive_item:inherit`）：它们排在最后、原样给出，不会让 `perms` 多出任何东西，而且只有拥有文件库管理权限的调用者才能修改或移除这样的权限。</ResponseField>
     <ResponseField name="perms" type="string[]">`granted` 实际给出的操作，权限包按其包含的操作展开，每个只出现一次，顺序为 `read`、`modify`、`add`、`delete`、`assign`。不会出现 `memorylake:drive_item:inherit`，本服务不认识的 ID 也不计入。这里只是这一项权限，所以可能和条目自身的 `perms` 不同：后者是您的权限，即您的全部访问权限合在一起，再去掉该位置上谁都不能做的操作。</ResponseField>

@@ -29,6 +29,11 @@ PUT /openapi/memorylake/api/v1/drives/items/{item_id}/access
 
 <ParamField body="subject" type="object" required>
 授权给谁：`{"type": "member", "id": "user::<principal_id>"}`；角色或用户组用 `{"type": "group", "id": "<id>"}`；全员用 `{"type": "all"}`。见[授权对象](#授权对象)。
+
+<Expandable title="subject">
+  <ParamField body="type" type="string" required>`member`：一名成员。`group`：一个角色或用户组。`all`：团队中的所有人。</ParamField>
+  <ParamField body="id" type="string">`member` 和 `group` 必填，`all` 不传。`member` 时为 `user::` 加上成员的 `principal_id`。`group` 时：内置角色为 `owner`、`admin` 或 `member`，自定义角色为角色的 `key`（`tenant_custom_…`），用户组为 `ug-` 加上 `group_id`。</ParamField>
+</Expandable>
 </ParamField>
 
 <ParamField body="granted" type="string[]" required>
@@ -73,7 +78,7 @@ curl -X PUT 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
 | `group` | `owner`、`admin` 或 `member`：[列出角色](/features/memorylake/api-reference/members/list-roles)返回的内置角色 `key` 去掉 `tenant_` 前缀。只适用于 `built_in: true` 的三个角色。 | 拥有该角色的所有人 |
 | `group` | 自定义角色的 `key`，原样使用（`tenant_custom_…`） | 拥有该自定义角色的所有人 |
 | `group` | `ug-` 加上[列出用户组](/features/memorylake/api-reference/access-control/list-access-groups)返回的 `group_id` | 该用户组的成员 |
-| `all` | 无 | 团队中的所有人：所有者、管理员、成员、自定义角色的持有者和虚拟成员 |
+| `all` | 无：写成 `{"type": "all"}`，不带 `id` | 团队中的所有人：所有者、管理员、成员、自定义角色的持有者和[虚拟成员](/features/memorylake/api-reference/members/create-member) |
 
 <Warning>
 内置角色 `member` 只包含角色为成员的人，不包含所有者、管理员和自定义角色的持有者。要授予整个团队，请用 `{"type": "all"}`。
