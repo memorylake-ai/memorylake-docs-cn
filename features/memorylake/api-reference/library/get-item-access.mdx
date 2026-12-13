@@ -9,7 +9,7 @@ GET /openapi/memorylake/api/v1/drives/items/{item_id}/access
 
 列出谁可以访问一个文件或文件夹：直接设置在它上面的权限，以及从上层文件夹继承来的权限（一直到最近的停止继承的文件夹为止）。`capabilities` 以及每一项的 `can_change` / `can_remove` 说明您能改动什么。
 
-授权对象只给出 ID：如何对应到成员、角色和用户组，见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。继承来源的文件夹只有在您能打开时才给出名称。个人账号中什么都不能改：`can_grant` 和 `can_set_inherit` 为 `false`，`grantable` 为空。
+授权对象只给出 ID，与团队的成员、角色、用户组列表给出的原样一致，见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。继承来源的文件夹只有在您能打开时才给出名称。个人账号中什么都不能改：`can_grant` 和 `can_set_inherit` 为 `false`，`grantable` 为空。
 
 <Note>
 此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
@@ -52,13 +52,13 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
 
   每个授权对象最多有一项直接权限，包含直接授予它在该条目上的全部权限。继承权限可能有多项：上层每个文件夹各一项，前提是这项授权既不被它的直接权限包含，也不被它的其他继承权限包含。一项权限被另一项包含，是指另一项的 `perms` 包含它的全部 `perms`，或另一项的 `granted` 包含它的全部 `granted`（对于含有无法授予的 ID 的权限，只按后一种方式判断）。`perms` 相同的多项只列最近的文件夹那一项。所以请按 `subject`、`source` 和 `perms` 区分各项。
 
-  顺序：先直接权限，后继承权限。每组内先系统设置的，然后依次是全员、组和成员，再按 ID 排序；同一授权对象的多项继承权限，最近的文件夹在前。
+  顺序：先直接权限，后继承权限。每组内先系统设置的，然后依次是全员、角色、用户组和成员，再按 ID 排序；同一授权对象的多项继承权限，最近的文件夹在前。
   <Expandable title="访问权限项">
     <ResponseField name="subject" type="object">
     谁拥有这项权限。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。
     <Expandable title="subject">
-      <ResponseField name="type" type="string">`member`：一名成员。`group`：一个角色或用户组。`all`：团队中的所有人。</ResponseField>
-      <ResponseField name="id" type="string">`member` 时为 `user::` 加上成员的 `principal_id`。`group` 时：内置角色为 `owner`、`admin` 或 `member`，自定义角色为角色的 `key`（`tenant_custom_…`），用户组为 `ug-` 加上 `group_id`。`all` 时没有。</ResponseField>
+      <ResponseField name="type" type="string">`member`：一名成员。`role`：拥有某个角色的所有人。`access_group`：某个用户组里的所有人。`all`：团队中的所有人。</ResponseField>
+      <ResponseField name="id" type="string">`member` 时为成员的 `principal_id`。`role` 时为角色的 `key`（`tenant_owner`、`tenant_admin`、`tenant_member` 或 `tenant_custom_…`）。`access_group` 时为用户组的 `group_id`。`all` 时没有。</ResponseField>
     </Expandable>
     </ResponseField>
     <ResponseField name="source" type="string">`direct`：直接设置在该条目上。`inherited`：从上层文件夹继承。</ResponseField>
@@ -107,7 +107,7 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
     },
     "entries": [
       {
-        "subject": { "type": "member", "id": "user::42fbbd89934900ebbc74814c49f009d2" },
+        "subject": { "type": "member", "id": "42fbbd89934900ebbc74814c49f009d2" },
         "source": "direct",
         "granted": ["pkg:memorylake:drive_item_write"],
         "perms": [

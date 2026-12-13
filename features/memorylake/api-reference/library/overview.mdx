@@ -128,7 +128,7 @@ def upload_file_to_library(path: str, parent_item_id: str = "MY_SPACE") -> str:
 | `_sys.origin_driver` | 条目来自哪个系统，例如 `internal` 或 `wps-doclib` |
 | `_sys.origin_type` | 条目在该系统中的类型 |
 | `_sys.item_type` | 条目是什么：`team_space`、`personal_space`、`my_space` 或 `connector_space`。只出现在这几种空间上，也就是文件库根目录下的直接子文件夹。 |
-| `_sys.item_principal` | 空间属于谁：一个 JSON 字符串，例如 `{"type":"member","id":"user::123"}`，其中 `type` 为 `tenant`、`member` 或 `connector`。凡有 `_sys.item_type` 的地方都有它。 |
+| `_sys.item_principal` | 空间属于谁：一个 JSON 字符串，例如 `{"type":"member","id":"123"}`，其中 `type` 为 `tenant`、`member`（`id` 为[列出成员](/features/memorylake/api-reference/members/list-members)返回的 `principal_id`）或 `connector`。凡有 `_sys.item_type` 的地方都有它。 |
 
 无论您请求哪些键，只要适用，`_sys.item_type` 和 `_sys.item_principal` 总会带上。以后可能新增键和取值：遇到不认识的请忽略。
 
@@ -201,7 +201,7 @@ def upload_file_to_library(path: str, parent_item_id: str = "MY_SPACE") -> str:
 </Card>
 
 <Card title="授予条目访问权限" icon="user-plus" href="/features/memorylake/api-reference/library/grant-item-access">
-给成员、组或全员授予条目上的权限。
+给成员、角色、用户组或全员授予条目上的权限。
 </Card>
 
 <Card title="移除条目访问权限" icon="user-minus" href="/features/memorylake/api-reference/library/remove-item-access">

@@ -1,13 +1,13 @@
 ---
 title: "授予条目访问权限"
-description: "给成员、组或全员授予一个文件库条目上的权限"
+description: "给成员、角色、用户组或全员授予一个文件库条目上的权限"
 ---
 
 ```
 PUT /openapi/memorylake/api/v1/drives/items/{item_id}/access
 ```
 
-给一个成员、一个组或全员授予 `granted` 中列出的、在某个文件或文件夹上的权限：权限包、单项权限，或两者都有。该对象此前直接在这个条目上获得的全部权限会被替换；其他对象的权限保持不变，从上层文件夹继承的权限也不变。授予已有的权限不会改变任何东西。要收回权限，请使用[移除条目访问权限](/features/memorylake/api-reference/library/remove-item-access)。
+给一个成员、一个角色、一个用户组或全员授予 `granted` 中列出的、在某个文件或文件夹上的权限：权限包、单项权限，或两者都有。该对象此前直接在这个条目上获得的全部权限会被替换；其他对象的权限保持不变，从上层文件夹继承的权限也不变。授予已有的权限不会改变任何东西。要收回权限，请使用[移除条目访问权限](/features/memorylake/api-reference/library/remove-item-access)。
 
 响应是修改后条目的访问权限，与[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)返回的相同。修改已完成但没能读回访问权限时，仍返回 `200`，带 `access_unavailable: true`，没有 `entries`：几秒后用「查看条目访问权限」获取即可，不需要再发一次修改。
 
@@ -28,11 +28,11 @@ PUT /openapi/memorylake/api/v1/drives/items/{item_id}/access
 ### 请求体
 
 <ParamField body="subject" type="object" required>
-授权给谁：`{"type": "member", "id": "user::<principal_id>"}`；角色或用户组用 `{"type": "group", "id": "<id>"}`；全员用 `{"type": "all"}`。见[授权对象](#授权对象)。
+授权给谁：成员用 `{"type": "member", "id": "<principal_id>"}`，角色用 `{"type": "role", "id": "<key>"}`，用户组用 `{"type": "access_group", "id": "<group_id>"}`，全员用 `{"type": "all"}`。见[授权对象](#授权对象)。
 
 <Expandable title="subject">
-  <ParamField body="type" type="string" required>`member`：一名成员。`group`：一个角色或用户组。`all`：团队中的所有人。</ParamField>
-  <ParamField body="id" type="string">`member` 和 `group` 必填，`all` 不传。`member` 时为 `user::` 加上成员的 `principal_id`。`group` 时：内置角色为 `owner`、`admin` 或 `member`，自定义角色为角色的 `key`（`tenant_custom_…`），用户组为 `ug-` 加上 `group_id`。</ParamField>
+  <ParamField body="type" type="string" required>`member`：一名成员。`role`：拥有某个角色的所有人。`access_group`：某个用户组里的所有人。`all`：团队中的所有人。</ParamField>
+  <ParamField body="id" type="string">`member`、`role`、`access_group` 必填，`all` 不传。`member` 时为成员的 `principal_id`。`role` 时为角色的 `key`（`tenant_owner`、`tenant_admin`、`tenant_member` 或 `tenant_custom_…`）。`access_group` 时为用户组的 `group_id`。</ParamField>
 </Expandable>
 </ParamField>
 
@@ -50,7 +50,7 @@ curl -X PUT 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
   -H 'Authorization: Bearer sk_xxxxxx' \
   -H 'Content-Type: application/json' \
   -d '{
-    "subject": { "type": "member", "id": "user::42fbbd89934900ebbc74814c49f009d2" },
+    "subject": { "type": "member", "id": "42fbbd89934900ebbc74814c49f009d2" },
     "granted": ["pkg:memorylake:drive_item_write"],
     "reason": "HR files are edited by HR"
   }'
@@ -70,18 +70,17 @@ curl -X PUT 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
 
 ### 授权对象
 
-授权对象的 ID 来自团队的[成员](/features/memorylake/api-reference/members/list-members)、[角色](/features/memorylake/api-reference/members/list-roles)和[用户组](/features/memorylake/api-reference/access-control/list-access-groups)接口。响应中的授权对象也按同样的写法给出，按同样的方式反查即可得到名称。
+授权对象的 ID 与团队的[成员](/features/memorylake/api-reference/members/list-members)、[角色](/features/memorylake/api-reference/members/list-roles)和[用户组](/features/memorylake/api-reference/access-control/list-access-groups)列表给出的原样一致，不加前缀也不去前缀。响应中的授权对象也按同样的写法给出，到同样的列表里即可查到名称。
 
 | `type` | `id` | 指谁 |
 |---|---|---|
-| `member` | `user::` 加上[列出成员](/features/memorylake/api-reference/members/list-members)返回的该成员的 `principal_id` | 一位成员 |
-| `group` | `owner`、`admin` 或 `member`：[列出角色](/features/memorylake/api-reference/members/list-roles)返回的内置角色 `key` 去掉 `tenant_` 前缀。只适用于 `built_in: true` 的三个角色。 | 拥有该角色的所有人 |
-| `group` | 自定义角色的 `key`，原样使用（`tenant_custom_…`） | 拥有该自定义角色的所有人 |
-| `group` | `ug-` 加上[列出用户组](/features/memorylake/api-reference/access-control/list-access-groups)返回的 `group_id` | 该用户组的成员 |
+| `member` | [列出成员](/features/memorylake/api-reference/members/list-members)返回的该成员的 `principal_id` | 一位成员 |
+| `role` | [列出角色](/features/memorylake/api-reference/members/list-roles)返回的角色 `key`：`tenant_owner`、`tenant_admin`、`tenant_member`，自定义角色为 `tenant_custom_…` | 拥有该角色的所有人 |
+| `access_group` | [列出用户组](/features/memorylake/api-reference/access-control/list-access-groups)返回的 `group_id` | 该用户组的成员 |
 | `all` | 无：写成 `{"type": "all"}`，不带 `id` | 团队中的所有人：所有者、管理员、成员、自定义角色的持有者和[虚拟成员](/features/memorylake/api-reference/members/create-member) |
 
 <Warning>
-内置角色 `member` 只包含角色为成员的人，不包含所有者、管理员和自定义角色的持有者。要授予整个团队，请用 `{"type": "all"}`。
+角色 `tenant_member` 只包含角色为成员的人，不包含所有者、管理员和自定义角色的持有者。要授予整个团队，请用 `{"type": "all"}`。
 </Warning>
 
 ### 响应
@@ -103,5 +102,5 @@ curl -X PUT 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc
 | 403 | `DRIVE_SYSTEM_GRANT_LOCKED` | 由系统设置的权限 |
 | 403 | `DRIVE_ITEM_ACCESS_DENIED` | 您对该条目没有 `memorylake:drive_item:assign` |
 | 403 | `DRIVE_GRANT_EXCEEDS_OWN_PERMISSIONS` | `granted` 给出了您在该条目上没有的操作，或该对象在这里现有的权限给出了这样的操作。见 `capabilities.grantable`。 |
-| 400 | `DRIVE_GRANTEE_NOT_MEMBER` | 成员或组不在本团队中 |
+| 400 | `DRIVE_GRANTEE_NOT_MEMBER` | 成员、角色或用户组不在本团队中 |
 | 503 | `AUTHORIZATION_UNAVAILABLE` | 暂时无法在修改前读取访问权限，或无法写入修改。不会返回 `Retry-After`：等几秒后再发送一次相同的请求。重复发送与只发送一次的结果相同。 |

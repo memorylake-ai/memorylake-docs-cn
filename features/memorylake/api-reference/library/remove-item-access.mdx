@@ -1,13 +1,13 @@
 ---
 title: "移除条目访问权限"
-description: "移除直接设置在文件库条目上的、某个成员、组或全员的访问权限"
+description: "移除直接设置在文件库条目上的、某个成员、角色、用户组或全员的访问权限"
 ---
 
 ```
 DELETE /openapi/memorylake/api/v1/drives/items/{item_id}/access?subject_type={type}&subject_id={id}
 ```
 
-移除直接设置在某个文件或文件夹上的、某个成员、组或全员的访问权限。从上层文件夹继承的权限保留。移除不存在的权限不会改变任何东西。
+移除直接设置在某个文件或文件夹上的、某个成员、角色、用户组或全员的访问权限。从上层文件夹继承的权限保留。移除不存在的权限不会改变任何东西。
 
 授权对象和原因放在查询字符串里而不是请求体里，因为很多 HTTP 客户端会丢掉 `DELETE` 请求的请求体。因此 `reason` 会随 URL 一起记入访问日志：不要在里面写任何敏感内容。
 
@@ -30,11 +30,11 @@ DELETE /openapi/memorylake/api/v1/drives/items/{item_id}/access?subject_type={ty
 ### 查询参数
 
 <ParamField query="subject_type" type="string" required>
-`member`、`group` 或 `all`，即访问权限中的 `subject.type`。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。
+`member`、`role`、`access_group` 或 `all`，即访问权限中的 `subject.type`。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。
 </ParamField>
 
 <ParamField query="subject_id" type="string">
-即访问权限中的 `subject.id`：成员为 `user::<principal_id>`，角色或用户组为其 ID。`all` 不传。
+即访问权限中的 `subject.id`：成员为其 `principal_id`，角色为其 `key`，用户组为其 `group_id`，与各列表给出的原样一致。`all` 不传。
 </ParamField>
 
 <ParamField query="reason" type="string">
@@ -43,7 +43,7 @@ DELETE /openapi/memorylake/api/v1/drives/items/{item_id}/access?subject_type={ty
 
 <RequestExample>
 ```bash cURL
-curl -X DELETE 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5/access?subject_type=member&subject_id=user::42fbbd89934900ebbc74814c49f009d2' \
+curl -X DELETE 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5/access?subject_type=member&subject_id=42fbbd89934900ebbc74814c49f009d2' \
   -H 'Authorization: Bearer sk_xxxxxx'
 ```
 </RequestExample>
