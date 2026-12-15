@@ -10,7 +10,7 @@ POST /openapi/memorylake/api/v1/projects/{id}/documents
 将用户文件库中的文件导入项目。每个导入的文件会成为一个项目文档，并立即加入处理队列。该操作支持批量处理，且支持**部分成功** —— 响应会告知导入成功和失败的数量。
 
 <Note>
-**所需权限：** 项目上需要 `project:doc_add`，被导入的文件还需要 `drive:item_read`。请求的条目中有一个缺少 `drive:item_read` 时，整个请求以 `403` 被拒绝，任何文件都不会被导入。
+**所需权限：** 项目上需要 `project:doc_add`，被导入的文件还需要 `drive:item_read`（团队开启个人空间后，您自己个人空间中的文件不需要）。请求的条目中有一个缺少 `drive:item_read` 时，整个请求以 `403` 被拒绝，任何文件都不会被导入。
 
 [条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，不再检查 `drive:item_read`，改由您对每个条目的权限决定：您读不了的条目计为失败，其余条目照常导入。
 </Note>
@@ -19,8 +19,10 @@ POST /openapi/memorylake/api/v1/projects/{id}/documents
 
 为方便起见，`drive_item_ids` 还接受两个别名：
 
-- `MY_SPACE` —— 一次调用导入用户工作区根目录下的所有文件。
-- `ROOT` —— 一次调用导入用户在整个文件库中有权访问的所有文件。
+- `MY_SPACE` —— 默认空间里的所有文件：团队里是团队空间，个人账号里是我的空间。
+- `TEAM_SPACE` —— 团队空间里的所有文件。
+- `PERSONAL_SPACE` —— 您自己个人空间里的所有文件。
+- `ROOT` —— 您在整个文件库中能看到的所有文件。
 
 如果要添加的文件尚未在文件库中，请先使用[文件库上传流程](/features/memorylake/api-reference/library/overview#上传文件（端到端）)上传文件。
 
@@ -42,7 +44,7 @@ POST /openapi/memorylake/api/v1/projects/{id}/documents
 ### 请求体
 
 <ParamField body="drive_item_ids" type="array" required>
-要导入的文件库项 ID。接受文件和目录 ID 的任意组合 —— 目录会递归展开为所有后代文件，不支持的项类型会被静默跳过。也接受别名 `MY_SPACE`（你的工作区根目录）和 `ROOT`（整个文件库）。
+要导入的文件库项 ID。接受文件和目录 ID 的任意组合 —— 目录会递归展开为所有后代文件，不支持的项类型会被静默跳过。也接受[别名](/features/memorylake/api-reference/library/overview#条目-id-别名) `MY_SPACE`、`TEAM_SPACE`、`PERSONAL_SPACE` 和 `ROOT`。
 </ParamField>
 
 <RequestExample>

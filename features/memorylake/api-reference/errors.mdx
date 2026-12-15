@@ -106,6 +106,8 @@ description: "理解和处理 API 错误"
 | `DRIVE_ITEM_CONFLICT` | 文件库条目名称冲突，例如已存在同名的文件或文件夹，或在 `overwrite` / `replace` 过程中名称被另一个条目占用（可以放心重试） |
 | `DRIVE_ITEM_ACCESS_DENIED` | 文件库条目存在，但您对它的权限不允许这个请求，例如您既不能打开它、也不能路过它。管理它的人可以授予您访问权限。参见[条目权限](/features/memorylake/api-reference/library/overview#条目权限) |
 | `DRIVE_DELETE_BLOCKED` | 文件夹中有您无权删除的条目，所以没有删除任何内容。`data` 列出阻止删除的条目：见[删除条目](/features/memorylake/api-reference/library/delete-item#错误) |
+| `DRIVE_ROOT_WRITE_REFUSED` | 不能直接在文件库根目录下创建或上传条目：根目录下只有各个空间和已连接的外部文件库 |
+| `DRIVE_FOLDER_DEPTH_LIMIT_EXCEEDED` | 创建这个条目会让文件夹的嵌套层级超过文件库允许的深度 |
 | `DRIVE_SYSTEM_FOLDER_PROTECTED` | 不允许对这个系统文件夹执行该操作，例如删除文件库根目录或空间的顶层文件夹 |
 | `DRIVE_REPLACE_STOPPED_INHERITANCE` | `name_conflict_strategy: replace` 要替换的文件已停止从所在文件夹继承权限。未写入任何内容 |
 | `DRIVE_PERSONAL_ACCOUNT_NO_GRANTS` | 个人账号只有所有者一人，不能修改其条目的访问权限 |

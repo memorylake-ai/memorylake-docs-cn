@@ -20,13 +20,15 @@ DELETE /openapi/memorylake/api/v1/drives/items/{item_id}
 <Note>
 **所需权限：** [`drive:item_delete`](/features/team-collaboration/permission-reference#删除文件) · `service`
 
+团队开启[个人空间](/features/memorylake/api-reference/library/overview#您的个人空间)后，您自己个人空间中的条目不需要这项权限。
+
 [条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对该条目的权限决定（`memorylake:drive_item:delete`），上面的角色权限不再适用。
 </Note>
 
 ### 路径参数
 
 <ParamField path="item_id" type="string" required>
-要删除的具体条目 ID。工作空间根目录（`MY_SPACE`）和其他顶层文件夹无法删除：见[错误](#错误)。
+要删除的具体条目 ID。文件库根目录和空间的顶层文件夹（团队空间、个人空间、我的空间、已连接的外部文件库）无法删除：见[错误](#错误)。
 </ParamField>
 
 ### 查询参数

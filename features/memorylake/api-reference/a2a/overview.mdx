@@ -447,7 +447,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 
 - **必须有可导入的项目。** 文件导入 `fileImportProjectId` 指定的项目；不传时导入会话的主读写项目（`readWriteProjectIds` 的第一个）。同一会话的后续消息不必再写明读写项目，会沿用会话里存的。没有可导入的项目时，请求返回 `400`。
 - **权限：** 需要对文件导入的项目有 `project:doc_add`。每条带这类文件的消息都会校验，不只是会话的第一条消息。
-- **inline 文件每次发送都会另存到文件库。** 每个 inline 文件除了导入项目，还会作为一个新文件保存在工作空间根目录（`MY_SPACE`）的顶层。同一个文件再发一次就再存一份；重名时自动加后缀：`report.pdf`、`report_1.pdf`、`report_2.pdf`，依此类推。这些副本不会去重，也不会自动清理，不再需要的可以用[删除条目](/features/memorylake/api-reference/library/delete-item)删掉。保存需要 [`drive:item_add`](/features/team-collaboration/permission-reference#上传和创建文件) 权限。如果不想每次都多存一份，先把文件上传到文件库，再传它的 `uri`。
+- **inline 文件每次发送都会另存到文件库。** 每个 inline 文件除了导入项目，还会作为一个新文件保存在您个人空间的顶层（`PERSONAL_SPACE`；团队开启个人空间之前，以及在个人账号里，就是 `MY_SPACE`）。同一个文件再发一次就再存一份；重名时自动加后缀：`report.pdf`、`report_1.pdf`、`report_2.pdf`，依此类推。这些副本不会去重，也不会自动清理，不再需要的可以用[删除条目](/features/memorylake/api-reference/library/delete-item)删掉。保存需要 [`drive:item_add`](/features/team-collaboration/permission-reference#上传和创建文件) 权限。如果不想每次都多存一份，先把文件上传到文件库，再传它的 `uri`。
 - **支持的类型**包括 PDF、Word、Excel、PowerPoint、CSV 与 TSV、纯文本、Markdown，以及图片（PNG、JPEG、GIF、BMP、WebP、TIFF）。其他类型的文件返回 `400`。inline 文件的类型先看 `name` 的扩展名，扩展名不受支持时再看 MIME 类型。
 
 四族路由的 file part 写法各不相同。下面每个示例都附带同样的两个文件，一个来自文件库，一个是 inline 内容：

@@ -32,7 +32,7 @@ POST /openapi/memorylake/api/v3/workspaces/{workspaceId}/projects/{projectId}/me
 ### 请求体
 
 <ParamField body="drive_item_ids" type="string[]" required>
-要导入的文件库条目 ID 数组：文件或文件夹均可。所请求文件夹中的每个文件都会被导入，包括已连接的文件夹。文件夹中您看不到的条目不会被导入，和[列出](/features/memorylake/api-reference/library/list-items)它时一样。
+要导入的文件库条目 ID 数组：文件或文件夹均可。所请求文件夹中的每个文件都会被导入，包括已连接的文件夹。也接受[别名](/features/memorylake/api-reference/library/overview#条目-id-别名) `MY_SPACE`、`TEAM_SPACE`、`PERSONAL_SPACE` 和 `ROOT`：空间的别名导入该空间里的所有文件，`ROOT` 导入您在文件库中能看到的所有文件。文件夹中您看不到的条目不会被导入，和[列出](/features/memorylake/api-reference/library/list-items)它时一样。
 </ParamField>
 
 <RequestExample>

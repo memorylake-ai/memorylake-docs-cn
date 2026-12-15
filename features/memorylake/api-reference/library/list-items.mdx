@@ -12,6 +12,8 @@ GET /openapi/memorylake/api/v1/drives/items/{item_id}/children
 <Note>
 **所需权限：** [`drive:item_read`](/features/team-collaboration/permission-reference#读取文件) · `service`
 
+团队开启[个人空间](/features/memorylake/api-reference/library/overview#您的个人空间)后，您自己个人空间中的条目不需要这项权限。
+
 [条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对该文件夹的权限决定（`memorylake:drive_item:read`，只能路过的文件夹则是 `memorylake:drive_item:traverse`），上面的角色权限不再适用。
 </Note>
 
@@ -19,12 +21,13 @@ GET /openapi/memorylake/api/v1/drives/items/{item_id}/children
 
 - 文件夹不在您的文件库中或已在回收站中时，返回 `404 NOT_FOUND`。文件夹存在，但您既不能打开它、也不能经由它到达共享给您的内容时，返回 `403 DRIVE_ITEM_ACCESS_DENIED`。对它调用[获取条目](/features/memorylake/api-reference/library/get-item)得到同样的结果。
 - `item_id` 是文件而不是文件夹时，返回 `400 INVALID_ARGUMENT`。
+- `ROOT` 永远不会返回 `404`：您在其中什么都看不到时，返回空列表。在开启了个人空间的团队里，它一次全部返回，没有 `continuation_token`。
 - 列表只包含您能看到的子条目，可能一个也没有；其余的不会列出。在只能路过的文件夹中，能看到的是通往共享给您的内容的那些条目。
 
 ### 路径参数
 
 <ParamField path="item_id" type="string" required>
-父文件夹。传入 `MY_SPACE` 表示工作空间根目录，或传入任何文件夹的 `item_id` 来列出其内容。
+父文件夹：任意文件夹的 `item_id`，或一个[别名](/features/memorylake/api-reference/library/overview#条目-id-别名)。传入 `ROOT` 列出您能看到的空间，见[列出根目录](/features/memorylake/api-reference/library/overview#列出根目录)。
 </ParamField>
 
 ### 查询参数
