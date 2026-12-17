@@ -7,16 +7,22 @@ description: "通过 ID 查询文件库中的文件或文件夹"
 GET /openapi/memorylake/api/v1/drives/items/{item_id}
 ```
 
-返回单个文件库条目的元数据。可用于在将文件导入项目前查看其信息、把 `MY_SPACE` 解析为具体 ID，或检查某个条目是否存在。
+返回单个文件库条目的元数据。可用于在将文件导入项目前查看其信息、把 `MY_SPACE` 等别名解析为具体 ID，或检查某个条目是否存在。
 
 <Note>
 **所需权限：** [`drive:item_read`](/features/team-collaboration/permission-reference#读取文件) · `service`
+
+团队开启[个人空间](/features/memorylake/api-reference/library/overview#您的个人空间)后，您自己个人空间中的条目不需要这项权限。
+
+[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对该条目的权限决定（`memorylake:drive_item:read`，只能路过的文件夹则是 `memorylake:drive_item:traverse`），上面的角色权限不再适用。
 </Note>
+
+条目不在您的文件库中或已在回收站中时，返回 `404 NOT_FOUND`。条目存在，但您既不能打开它、也不能经由它到达共享给您的内容时，返回 `403 DRIVE_ITEM_ACCESS_DENIED`。
 
 ### 路径参数
 
 <ParamField path="item_id" type="string" required>
-条目 ID。传入 `MY_SPACE` 可直接查询工作空间根目录，无需知道其具体 ID。
+条目 ID，或一个[别名](/features/memorylake/api-reference/library/overview#条目-id-别名)：`MY_SPACE`、`TEAM_SPACE`、`PERSONAL_SPACE` 或 `ROOT`。
 </ParamField>
 
 <RequestExample>
@@ -41,7 +47,9 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/MY
     <ResponseField name="parent_item_id" type="string">父条目 ID</ResponseField>
     <ResponseField name="created_at" type="string">创建时间戳</ResponseField>
     <ResponseField name="updated_at" type="string">最后更新时间戳</ResponseField>
-    <ResponseField name="x_attrs" type="object">扩展属性（字符串到字符串的映射）</ResponseField>
+    <ResponseField name="x_attrs" type="object">扩展属性（字符串到字符串的映射）。以 `_sys.` 开头的键是只读的[系统属性](/features/memorylake/api-reference/library/overview#系统属性)。</ResponseField>
+    <ResponseField name="perms" type="string[]">您对这个条目的权限，例如 `memorylake:drive_item:read`。[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时出现，关闭时没有。您不能对该条目做任何操作时为空数组。</ResponseField>
+    <ResponseField name="no_inherit" type="boolean">条目停止从父文件夹继承权限时为 `true`：只有设置在它上面（对文件夹而言，还有设置在其内部）的权限生效。缺失表示 `false`。团队空间和个人空间始终为 `true`。个人账号的 My Space 现在新建的为 `true`；条目权限上线之前建的可能仍为 `false`。用[设置条目继承](/features/memorylake/api-reference/library/set-item-inheritance)修改。</ResponseField>
   </Expandable>
   </ResponseField>
 </Expandable>

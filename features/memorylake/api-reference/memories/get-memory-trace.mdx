@@ -37,7 +37,7 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v2/projects/proj-e
   <ResponseField name="memory_id" type="string">记忆 ID</ResponseField>
   <ResponseField name="current_memory" type="string">当前记忆内容</ResponseField>
   <ResponseField name="trace" type="array">
-  变更历史条目数组
+  该记忆的完整变更历史，最新的在前
   <Expandable title="追踪条目">
     <ResponseField name="history_id" type="string">历史条目 ID</ResponseField>
     <ResponseField name="event_type" type="string">事件类型（例如 `ADD`、`UPDATE`、`DELETE`）</ResponseField>

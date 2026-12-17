@@ -1,0 +1,70 @@
+---
+title: "移除条目访问权限"
+description: "移除直接设置在文件库条目上的、某个成员、角色、用户组或全员的访问权限"
+---
+
+```
+DELETE /openapi/memorylake/api/v1/drives/items/{item_id}/access?subject_type={type}&subject_id={id}
+```
+
+移除直接设置在某个文件或文件夹上的、某个成员、角色、用户组或全员的访问权限。从上层文件夹继承的权限保留。移除不存在的权限不会改变任何东西。
+
+授权对象和原因放在查询字符串里而不是请求体里，因为很多 HTTP 客户端会丢掉 `DELETE` 请求的请求体。因此 `reason` 会随 URL 一起记入访问日志：不要在里面写任何敏感内容。
+
+响应是修改后条目的访问权限，与[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)返回的相同。修改已完成但没能读回访问权限时，仍返回 `200`，带 `access_unavailable: true`，没有 `entries`：几秒后用「查看条目访问权限」获取即可，不需要再发一次修改。
+
+<Note>
+此接口只在开启了[条目权限](/features/memorylake/api-reference/library/overview#条目权限)的部署中可用。未开启时返回 `403 FEATURE_NOT_ENABLED`，拥有文件库管理权限的调用者除外。
+</Note>
+
+<Note>
+**所需权限：** 对该条目的 `memorylake:drive_item:assign`。这是条目上的权限，不是角色权限：它列在条目的 `perms` 中。
+</Note>
+
+### 路径参数
+
+<ParamField path="item_id" type="string" required>
+文件或文件夹的 ID。不接受 `MY_SPACE` 等别名。
+</ParamField>
+
+### 查询参数
+
+<ParamField query="subject_type" type="string" required>
+`member`、`role`、`access_group` 或 `all`，即访问权限中的 `subject.type`。见[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)。
+</ParamField>
+
+<ParamField query="subject_id" type="string">
+即访问权限中的 `subject.id`：成员为其 `principal_id`，角色为其 `key`，用户组为其 `group_id`，与各列表给出的原样一致。`all` 不传。
+</ParamField>
+
+<ParamField query="reason" type="string">
+原因，记入操作日志。最多 255 个字符。它在 URL 中，也会进入访问日志：不要写任何敏感内容。
+</ParamField>
+
+<RequestExample>
+```bash cURL
+curl -X DELETE 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5/access?subject_type=member&subject_id=42fbbd89934900ebbc74814c49f009d2' \
+  -H 'Authorization: Bearer sk_xxxxxx'
+```
+</RequestExample>
+
+### 响应
+
+修改后条目的访问权限：与[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)返回的对象相同；没能读回时，只有 `item_id`、`no_inherit`、`capabilities`（修改之前的值）和 `access_unavailable: true`。
+
+### 错误
+
+按检查顺序列出：
+
+| 状态码 | `error_code` | 何时返回 |
+|---|---|---|
+| 400 | `INVALID_ARGUMENT` | 授权对象不符合[授权对象](/features/memorylake/api-reference/library/grant-item-access#授权对象)中的说明，或 `reason` 超过 255 个字符 |
+| 403 | `FEATURE_NOT_ENABLED` | 当前部署未开启条目权限。拥有文件库管理权限的调用者不会被拒绝。 |
+| 403 | `DRIVE_PERSONAL_ACCOUNT_NO_GRANTS` | 个人账号：只有所有者一人，所以不能修改其条目的访问权限。暂时无法判断账号类型时返回 `503 AUTHORIZATION_UNAVAILABLE`。 |
+| 404 | `NOT_FOUND` | 您的文件库中没有这个条目，或它已在回收站中 |
+| 403 | `DRIVE_ITEM_ACCESS_DENIED` | 您不能打开的条目，包括只能路过、用来到达共享给您的内容的文件夹 |
+| 403 | `DRIVE_SYSTEM_FOLDER_PROTECTED` | 文件库根目录、团队空间本身（其访问权限在团队设置中设置）、连接器的空间，或挂载存储中的条目 |
+| 403 | `DRIVE_SYSTEM_GRANT_LOCKED` | 由系统设置的权限 |
+| 403 | `DRIVE_ITEM_ACCESS_DENIED` | 您对该条目没有 `memorylake:drive_item:assign` |
+| 403 | `DRIVE_GRANT_EXCEEDS_OWN_PERMISSIONS` | 该对象在这里的权限给出了您在该条目上没有的操作 |
+| 503 | `AUTHORIZATION_UNAVAILABLE` | 暂时无法在修改前读取访问权限，或无法写入修改。不会返回 `Retry-After`：等几秒后再发送一次相同的请求。重复发送与只发送一次的结果相同。 |

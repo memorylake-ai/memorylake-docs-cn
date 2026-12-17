@@ -41,7 +41,7 @@ description: "理解和处理 API 错误"
 </ResponseField>
 
 <Note>
-  拒绝不会告诉您资源是否存在——`403` 只表示「不给您」，不含别的信息。删除也一样：先检查权限。权限通过后，删除已被删掉或本来就不存在的资源都返回 `200`，所以重复删除可以安全重试。如果您能删除某个资源，靠的只是单独授予在这个资源上的权限（而不是您的角色），这项授权会随资源一起删除，再删一次就会返回 `403`。删除不存在的知识条目目前返回 `400`。
+  拒绝不会告诉您资源是否存在——`403` 只表示「不给您」，不含别的信息。删除也一样：先检查权限。权限通过后，删除已被删掉或本来就不存在的资源都返回 `200`，所以重复删除可以安全重试。如果您能删除某个资源，靠的只是单独授予在这个资源上的权限（而不是您的角色），这项授权会随资源一起删除，再删一次就会返回 `403`。删除不存在的知识条目目前返回 `400`。文件库条目不同：删除已不存在的条目可能返回 `404`，所以重试文件库删除时请带上 `allow_missing`（见[删除条目](/features/memorylake/api-reference/library/delete-item#重试)）。
 </Note>
 
 在团队、成员、邀请、API Key、访问控制、用量、计费与 IM 集成接口上，缺少权限时返回 `403`、`ACCESS_DENIED` 和消息 `permission denied`，不带 `data` 对象；每个接口所需的权限写在该接口的页面上。
@@ -103,7 +103,17 @@ description: "理解和处理 API 错误"
 | 错误代码 | 描述 |
 |----------|------|
 | `NOT_FOUND` | 资源未找到 |
-| `DRIVE_ITEM_CONFLICT` | 文件库项名称冲突，例如已存在同名的文件或文件夹 |
+| `DRIVE_ITEM_CONFLICT` | 文件库条目名称冲突，例如已存在同名的文件或文件夹，或在 `overwrite` / `replace` 过程中名称被另一个条目占用（可以放心重试） |
+| `DRIVE_ITEM_ACCESS_DENIED` | 文件库条目存在，但您对它的权限不允许这个请求，例如您既不能打开它、也不能路过它。管理它的人可以授予您访问权限。参见[条目权限](/features/memorylake/api-reference/library/overview#条目权限) |
+| `DRIVE_DELETE_BLOCKED` | 文件夹中有您无权删除的条目，所以没有删除任何内容。`data` 列出阻止删除的条目：见[删除条目](/features/memorylake/api-reference/library/delete-item#错误) |
+| `DRIVE_ROOT_WRITE_REFUSED` | 不能直接在文件库根目录下创建或上传条目：根目录下只有各个空间和已连接的外部文件库 |
+| `DRIVE_FOLDER_DEPTH_LIMIT_EXCEEDED` | 创建这个条目会让文件夹的嵌套层级超过文件库允许的深度 |
+| `DRIVE_SYSTEM_FOLDER_PROTECTED` | 不允许对这个系统文件夹执行该操作，例如删除文件库根目录或空间的顶层文件夹 |
+| `DRIVE_REPLACE_STOPPED_INHERITANCE` | `name_conflict_strategy: replace` 要替换的文件已停止从所在文件夹继承权限。未写入任何内容 |
+| `DRIVE_PERSONAL_ACCOUNT_NO_GRANTS` | 个人账号只有所有者一人，不能修改其条目的访问权限 |
+| `DRIVE_SYSTEM_GRANT_LOCKED` | 这项权限由系统设置，不能在这里修改或移除 |
+| `DRIVE_GRANT_EXCEEDS_OWN_PERMISSIONS` | 要授予的权限包含您自己在该条目上没有的操作。见[查看条目访问权限](/features/memorylake/api-reference/library/get-item-access)中的 `capabilities.grantable` |
+| `DRIVE_GRANTEE_NOT_MEMBER` | 要授权的成员、角色或用户组不在本团队中 |
 | `INVALID_ARGUMENT` | 无效输入：参数校验失败、类型不匹配或请求体格式错误 |
 | `CONNECTOR_NOT_LINKED` | 第三方连接器（WPS、飞书等）尚未授权 |
 | `STATE_NOT_READY` | 资源存在但当前状态不允许执行此操作 |
@@ -126,6 +136,8 @@ description: "理解和处理 API 错误"
 | `AGENT_OPERATION_NOT_SUPPORTED` | 该操作需要由 MemoryLake 托管运行时的 Agent：版本、复制（fork）和 A2A 只对 `INTERNAL` Agent 可用，`EXTERNAL` Agent 不支持。与 `STATE_NOT_READY` 不同，重试不会成功 |
 | `TENANT_CREATION_LIMIT_REACHED` | Key 的所有者可创建的团队数已达上限 |
 | `ORG_TENANT_CREATION_DISABLED` | 当前部署不支持创建团队 |
+| `AUTHORIZATION_UNAVAILABLE` | 暂时无法检查权限。这不是拒绝：等几秒后再发送一次相同的请求 |
+| `FEATURE_NOT_ENABLED` | 该接口所属的功能在当前部署中未开启 |
 | `INTERNAL_ERROR` | 服务端意外错误 |
 
 ## 错误处理最佳实践
