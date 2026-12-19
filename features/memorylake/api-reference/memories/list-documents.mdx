@@ -47,6 +47,14 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/projects/proj-a
     <ResponseField name="name" type="string">文件名</ResponseField>
     <ResponseField name="status" type="string">处理状态：`pending`、`running`、`okay` 或 `error`</ResponseField>
     <ResponseField name="drive_item_id" type="string">云盘项标识符</ResponseField>
+    <ResponseField name="drive_item" type="object">
+    该文档导入自的文件库条目。
+    <Expandable title="文件库条目">
+      <ResponseField name="id" type="string">文件库条目 ID。</ResponseField>
+      <ResponseField name="uri" type="string">文件库条目的资源 URI（`drive://…`）。无法解析条目位置时不返回此字段。</ResponseField>
+      <ResponseField name="version" type="string">该文档固定的文件版本：文档按这一版处理，下载文档得到的也是这一版。只有按版本导入的文档才有，文档跟随文件时缺失。</ResponseField>
+    </Expandable>
+    </ResponseField>
     <ResponseField name="created_at" type="string">创建时间戳</ResponseField>
   </Expandable>
   </ResponseField>

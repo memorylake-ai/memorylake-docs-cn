@@ -48,7 +48,7 @@ POST /openapi/memorylake/api/v1/drives/items
 <ParamField body="name_conflict_strategy" type="string" default="rename">
 当 `parent_item_id` 中已存在同名条目时的行为：
 
-- `rename`（默认） — 追加数字后缀（`Q2 Reports_1`）。
+- `rename`（默认） — 在名称末尾追加数字后缀（`Q2 Reports_1`、`release.2026_1`）。
 - `deny` — 以 `409 DRIVE_ITEM_CONFLICT` 失败。
 </ParamField>
 
@@ -103,7 +103,7 @@ POST /openapi/memorylake/api/v1/drives/items
 
 - `rename`（默认） — 追加数字后缀（`report_1.pdf`）。
 - `deny` — 以 `409 DRIVE_ITEM_CONFLICT` 失败。
-- `overwrite` — 覆盖文件库中现有文件的内容。现有的 `item_id` **保持不变**。
+- `overwrite` — 覆盖文件库中现有文件的内容。现有的 `item_id` **保持不变**。对上传到 MemoryLake 的文件，之前的内容保留为历史版本（见[列出文件版本](/features/memorylake/api-reference/library/list-file-versions)）。要按 ID 覆盖文件，或在覆盖的同时改名，请用[覆盖文件内容](/features/memorylake/api-reference/library/overwrite-item-content)。
 - `replace` — 删除现有文件并创建新文件。会签发**新的 `item_id`**；此前对旧 ID 的引用将失效。
 
 `overwrite` 和 `replace` 只作用于已存在的**文件**：同名条目是文件夹时，请求会失败。

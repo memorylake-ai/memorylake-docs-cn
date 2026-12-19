@@ -1,0 +1,165 @@
+---
+title: "列出文件版本"
+description: "列出文件库中某个文件的版本，从新到旧"
+---
+
+```
+GET /openapi/memorylake/api/v1/drives/items/{item_id}/versions
+```
+
+返回一个文件的各个版本，从新到旧排列：第一条就是文件现在的内容。每一版还给出写入这一版时文件的名称（知道时）。从这个列表里取出 `version`，原样传给：
+
+- [下载条目](/features/memorylake/api-reference/library/download-item)，下载文件的这一版。
+- [导入文档](/features/memorylake/api-reference/v3-documents/import-documents)，把文件的这一版导入项目。
+
+使用游标分页：如果响应中返回了 `continuation_token`，将其传回下一次请求以获取下一页。当响应中不包含该令牌时，表示已到达末尾。
+
+<Note>
+**所需权限：** [`drive:item_read`](/features/team-collaboration/permission-reference#读取文件) · `service`
+
+团队开启[个人空间](/features/memorylake/api-reference/library/overview#您的个人空间)后，您自己个人空间中的条目不需要这项权限。
+
+[条目权限](/features/memorylake/api-reference/library/overview#条目权限)开启时，改由您对该文件的权限决定（`memorylake:drive_item:read`），上面的角色权限不再适用。
+
+版本没有单独的权限：能读文件，就能查看、读取它的历史版本。
+</Note>
+
+### 哪些文件有版本
+
+版本由文件所在的存储提供：
+
+| 文件所在位置 | 版本 |
+|---|---|
+| 上传到 MemoryLake 的文件 | 可以列出 |
+| 从 WPS 连接的文件库 | 可以列出。每一页内从新到旧；跨页时按 WPS 给出的顺序 |
+| 从 Dropbox 连接的文件库 | 可以列出。只有最近的 100 个版本，全部在一页里 |
+| 从钉钉连接的文件库 | 上传的普通文件可以列出。钉钉在线文档背后没有文件，所以没有版本 |
+| 从 Google Drive 或飞书 / Lark 连接的文件库 | 没有版本 |
+
+存储不支持历史版本的文件返回 `400`（见[错误](#错误)）。文件夹没有版本。
+
+### 使用版本
+
+- **原样传递。** `version` 是不透明的字符串。各种存储写法不同，不要解析它、不要当作数字比较，也不要自己拼：从这个列表里取。放进查询字符串时，像其他参数一样做 URL 编码。
+- **版本可能消失。** 存储可能不再保留旧版本。下载或导入文件已经没有的版本时，返回 `DRIVE_VERSION_NOT_FOUND`：重新列出版本，从中取一个。
+
+### 版本名称
+
+版本的 `name` 是写入这一版时文件的名称：
+
+- **之后改名不影响它。** 重命名文件不会产生新版本，所以最新一版的名称可能与文件现在的名称不同。
+- **它决定从这一版得到的东西叫什么。** 对上传到 MemoryLake 的文件，[下载某一版](/features/memorylake/api-reference/library/download-item)时以这一版的名称保存，[把它导入项目](/features/memorylake/api-reference/v3-documents/import-documents#按版本导入文件)时文档也以它命名。
+- **它可能为 `null`。** 上传到 MemoryLake 的文件和 Dropbox 中的文件，每一版都有名称。WPS 和钉钉不提供；在 MemoryLake 开始记录名称之前写入的版本也没有。
+
+文件内容每变化一次，就写入一个新版本：对上传到 MemoryLake 的文件，就是[覆盖它的内容](/features/memorylake/api-reference/library/overwrite-item-content)，或用 `name_conflict_strategy` 为 `overwrite` [创建同名文件](/features/memorylake/api-reference/library/create-item)覆盖它。用文件已有的内容覆盖，不会产生新版本。
+
+### 路径参数
+
+<ParamField path="item_id" type="string" required>
+文件的 ID。文件夹，或[别名](/features/memorylake/api-reference/library/overview#条目-id-别名)（别名指的都是文件夹），返回 `400 INVALID_ARGUMENT`。
+</ParamField>
+
+### 查询参数
+
+<ParamField query="page_size" type="integer" default="50">
+每页版本数，范围 1-50。省略时默认为 50。
+</ParamField>
+
+<ParamField query="continuation_token" type="string">
+前一次调用返回的令牌。首次请求时省略。
+</ParamField>
+
+<RequestExample>
+```bash cURL
+curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6bf0f82d624a20a6fa4696997bdd46:2a8cf1e93f634b31b7/versions?page_size=50' \
+  -H 'Authorization: Bearer sk_xxxxxx'
+```
+
+```python Python
+import requests
+
+BASE = "https://app.memorylake.cn/openapi/memorylake/api/v1"
+HEADERS = {"Authorization": "Bearer sk_xxxxxx"}
+
+def list_versions(item_id: str):
+    """逐个返回文件的所有版本，从新到旧。"""
+    token = None
+    while True:
+        params = {"page_size": 50}
+        if token:
+            params["continuation_token"] = token
+        resp = requests.get(
+            f"{BASE}/drives/items/{item_id}/versions",
+            headers=HEADERS, params=params,
+        ).json()["data"]
+        yield from resp["items"]
+        token = resp.get("continuation_token")
+        if not token:
+            break
+```
+</RequestExample>
+
+### 响应
+
+<ResponseField name="data" type="object">
+<Expandable title="一页版本">
+  <ResponseField name="items" type="array">
+  文件的版本，从新到旧。第一页的第一条就是文件现在的内容。
+  <Expandable title="版本">
+    <ResponseField name="version" type="string">版本，写法与文件所在存储的一致。下载文件或把文件导入项目时，原样传给 `version`。</ResponseField>
+    <ResponseField name="name" type="string">写入这一版时文件的名称。不知道时为 `null`：见[版本名称](#版本名称)。</ResponseField>
+    <ResponseField name="size" type="integer">这一版的大小（字节）。存储不提供时缺失。</ResponseField>
+    <ResponseField name="created_at" type="string">这一版的生成时间，ISO 8601。存储不提供时缺失。</ResponseField>
+  </Expandable>
+  </ResponseField>
+  <ResponseField name="continuation_token" type="string">下一页的令牌。当为最后一页时，该字段缺失或为 `null`。</ResponseField>
+</Expandable>
+</ResponseField>
+
+### 错误
+
+| 状态码 | 错误码 | 何时出现 |
+|--------|--------|----------|
+| `400` | `INVALID_ARGUMENT` | 条目是文件夹、别名或钉钉在线文档（背后没有文件），或 `continuation_token` 不是这个列表给出的 |
+| `400` | `DRIVE_VERSION_UNSUPPORTED` | 文件所在的存储不支持历史版本：Google Drive 或飞书 / Lark |
+| `403` | `DRIVE_ITEM_ACCESS_DENIED` | 文件在文件库中，但您无权打开 |
+| `404` | `NOT_FOUND` | 文件不在您的文件库中，或已在回收站中 |
+
+<ResponseExample>
+```json Success (200)
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "version": "3",
+        "name": "Q4 report.pdf",
+        "size": 10485760,
+        "created_at": "2026-12-16T08:30:00Z"
+      },
+      {
+        "version": "2",
+        "name": "Q4 report draft.pdf",
+        "size": 10240000,
+        "created_at": "2026-12-10T02:15:00Z"
+      },
+      {
+        "version": "1",
+        "name": "Q4 report draft.pdf",
+        "size": 9830400,
+        "created_at": "2026-12-01T09:00:00Z"
+      }
+    ],
+    "continuation_token": null
+  }
+}
+```
+
+```json Folder (400)
+{
+  "success": false,
+  "message": "Only files have versions, and sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5 is a folder",
+  "error_code": "INVALID_ARGUMENT"
+}
+```
+</ResponseExample>

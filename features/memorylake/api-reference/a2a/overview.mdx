@@ -439,7 +439,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 
 消息可以在文字之外附带文件，有三种方式：
 
-- **文件库里的文件。** 传入文件的 `uri`（`drive://…`），即[列出条目](/features/memorylake/api-reference/library/list-items)或[获取条目](/features/memorylake/api-reference/library/get-item)返回的值。
+- **文件库里的文件。** 传入文件的 `uri`（`drive://…`），即[列出条目](/features/memorylake/api-reference/library/list-items)或[获取条目](/features/memorylake/api-reference/library/get-item)返回的值。文件附件不支持版本：带查询字符串的 `drive://` URI（例如 `?version=2`）返回 `400 INVALID_ARGUMENT`。要让 Agent 读取某个历史版本，请先[按版本导入文件](/features/memorylake/api-reference/v3-documents/import-documents#按版本导入文件)，再用 `document://` 引用那份文档。
 - **inline 内容。** 传入文件字节的 base64 编码（标准或 URL-safe 都可以，也接受 `data:<type>;base64,` 前缀）。请给文件一个带扩展名的 `name`，或者给出它的 MIME 类型，MemoryLake 据此判断它是哪种文档。
 - **项目里已有的文档。** 传入 `document://{projectId}/{documentId}`，其中 `documentId` 是[列出文档](/features/memorylake/api-reference/v3-documents/list-documents)或[获取文档](/features/memorylake/api-reference/v3-documents/get-document)返回的文档 `id`。Agent 直接读取这份文档，不会再导入一次。见[引用项目里的文档](#引用项目里的文档)。
 
@@ -447,6 +447,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 
 - **必须有可导入的项目。** 文件导入 `fileImportProjectId` 指定的项目；不传时导入会话的主读写项目（`readWriteProjectIds` 的第一个）。同一会话的后续消息不必再写明读写项目，会沿用会话里存的。没有可导入的项目时，请求返回 `400`。
 - **权限：** 需要对文件导入的项目有 `project:doc_add`。每条带这类文件的消息都会校验，不只是会话的第一条消息。
+- **导入项目里已固定版本的文件，不能用 `drive://` 附带。** 一个项目里，一个文件只有一份文档（见[每个文件一份文档](/features/memorylake/api-reference/v3-documents/import-documents#每个文件一份文档)）。文件导入的项目里如果已有这个文件的文档，且固定在某一版（`drive_item.version`），`drive://` URI 指的是文件现在的内容，Agent 读到的却是那一版，所以请求返回 `409 DOCUMENT_VERSION_CONFLICT`，Agent 不会运行。`data.document_id` 是那份文档，`data.version` 是它固定的版本。请改用 `document://{projectId}/{documentId}` 引用它，或删除它后再附带文件现在的内容。
 - **inline 文件每次发送都会另存到文件库。** 每个 inline 文件除了导入项目，还会作为一个新文件保存在您个人空间的顶层（`PERSONAL_SPACE`；团队开启个人空间之前，以及在个人账号里，就是 `MY_SPACE`）。同一个文件再发一次就再存一份；重名时自动加后缀：`report.pdf`、`report_1.pdf`、`report_2.pdf`，依此类推。这些副本不会去重，也不会自动清理，不再需要的可以用[删除条目](/features/memorylake/api-reference/library/delete-item)删掉。保存需要 [`drive:item_add`](/features/team-collaboration/permission-reference#上传和创建文件) 权限。如果不想每次都多存一份，先把文件上传到文件库，再传它的 `uri`。
 - **支持的类型**包括 PDF、Word、Excel、PowerPoint、CSV 与 TSV、纯文本、Markdown，以及图片（PNG、JPEG、GIF、BMP、WebP、TIFF）。其他类型的文件返回 `400`。inline 文件的类型先看 `name` 的扩展名，扩展名不受支持时再看 MIME 类型。
 
@@ -561,6 +562,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 
 - **项目必须是本次请求里的项目：** 会话的读写项目之一，或这条消息的 `readOnlyProjectIds` 之一，否则请求返回 `400`。要引用其他项目里的文档，请把那个项目加到 `readOnlyProjectIds`；注意这样 Agent 能检索整个项目，而不只是您引用的这份文档。
 - **不需要额外的权限。** 项目作为读写项目或只读项目本来就要求的权限，就是引用所需的全部权限。
+- **固定在某一版的文档**（`drive_item.version`）也可以照常引用。Agent 读取的是文档处理时用的那一版，而不是文件现在的内容。
 - **文档必须是可以读取的文件。**
   - 文档不在该项目里，或者项目是本次请求里的项目但已被删除：返回 `404`。
   - 文档不是文件（`document_type` 不是 `drive_file`），或者处理失败（`status` 为 `error`）：返回 `400`。
@@ -723,6 +725,7 @@ Agent 的工具调用以 `data` part 的形式出现，用 `metadata.adk_type` �
 | 400 | `INVALID_ARGUMENT` | 请求不合法。 |
 | 402 | `QUOTA_EXCEEDED` | 配额已用完。 |
 | 403 | `ACCESS_DENIED` | 缺少请求所需的权限。 |
+| 409 | `DOCUMENT_VERSION_CONFLICT` | `drive://` 文件附件指向的文件，在它要导入的项目里已固定在某一版。见[附带文件](#附带文件)。 |
 | 404 | `NOT_FOUND` | Agent，或请求里指定的项目、文档不存在，或不在这个工作空间里。 |
 
 **Agent 拒绝请求。** Agent 自己的拒绝遵循 A2A 规范，按 Agent 返回的原样（包括状态码和响应体）交给您。
