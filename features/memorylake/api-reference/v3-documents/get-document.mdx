@@ -50,10 +50,11 @@ curl -X GET 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-a
   </ResponseField>
   <ResponseField name="document_type" type="string">文档类型：`drive_file`。</ResponseField>
   <ResponseField name="drive_item" type="object">
-  该文档导入自的文件库条目。如需下载原始文件，请调用[下载文档](/features/memorylake/api-reference/v3-documents/download-document)，或将 `drive_item.id` 传给[下载条目](/features/memorylake/api-reference/library/download-item)。
+  该文档导入自的文件库条目。如需下载原始文件，请调用[下载文档](/features/memorylake/api-reference/v3-documents/download-document)，或将 `drive_item.id` 传给[下载条目](/features/memorylake/api-reference/library/download-item)；文档有 `drive_item.version` 时，把它作为 `version` 一起传入。
   <Expandable title="文件库条目">
     <ResponseField name="id" type="string">文件库条目 ID。</ResponseField>
     <ResponseField name="uri" type="string">文件库条目的资源 URI（`drive://…`），可用于任何接受 `drive://` 引用的地方。无法解析条目位置时不返回此字段。</ResponseField>
+    <ResponseField name="version" type="string">该文档固定的文件版本：文档按这一版处理，下载文档得到的也是这一版。只有按版本导入的文档才有（见[每个文件一份文档](/features/memorylake/api-reference/v3-documents/import-documents#每个文件一份文档)）。文档跟随文件时缺失。`uri` 中不会带版本。</ResponseField>
   </Expandable>
   </ResponseField>
   <ResponseField name="created_at" type="string">文档导入时的 ISO 8601 时间戳。</ResponseField>

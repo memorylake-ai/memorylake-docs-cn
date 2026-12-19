@@ -9,6 +9,8 @@ GET /openapi/memorylake/api/v1/projects/{id}/documents/{documentId}/download
 
 下载项目文档的二进制内容。响应为 `303` 重定向到存储下载 URL，或流式二进制内容。
 
+按版本导入的文档（`drive_item.version`）下载的是文件的那一版，对上传到 MemoryLake 的文件以那一版的名称命名（那一版没有名称时用文件现在的名称）；其他文档下载文件现在的内容。文件所在的存储已不再保留那一版时，返回 `404`，错误码 `DRIVE_VERSION_NOT_FOUND`。
+
 <Note>
 **所需权限：** 项目上需要 `project:doc_read`，其底层文件还需要 `drive:item_read`。
 </Note>
