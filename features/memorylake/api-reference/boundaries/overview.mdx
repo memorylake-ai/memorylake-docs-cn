@@ -14,13 +14,20 @@ description: "Boundary 是一个有名字的记忆范围——工作空间、其
 | 字段 | 含义 |
 |------|------|
 | `workspace_id` | Boundary 所属的工作空间。创建时设定，之后不能修改。 |
-| `project_ids` | 范围内的项目。不传或为空表示不把范围收窄到特定项目。 |
+| `project_ids` | 读写项目：在这些项目里检索记忆，也往里写入记忆。 |
+| `read_only_project_ids` | 只读项目：只在这些项目里检索记忆，从不往里写入。 |
 | `human_actor_id` | 范围内的 [Actor](/features/memorylake/api-reference/actors/overview)，即那个人。可选。 |
 | `agent_id` | 其记忆在范围内的 [Agent](/features/memorylake/api-reference/agents/overview)。可选。 |
 | `name` | 显示名称 |
 | `custom_id` | 您自己的标识符，可配合 `by_custom_id=true` 查找 Boundary。创建时设定，之后不能修改。 |
 
 Boundary 引用的每个项目、Actor 和 Agent 都必须属于它的工作空间：项目必须在该工作空间内，Actor 和 Agent 必须已绑定到该工作空间且未被删除。
+
+同一个项目只能出现在 `project_ids` 和 `read_only_project_ids` 中的一个，同时放进两个列表会返回 `400`。两个列表都没有项目时，表示不把范围收窄到特定项目。
+
+<Note>
+Memory Router 和 MCP 暂时还不读取 `read_only_project_ids`。在它们支持之前，它们会忽略 Boundary 的只读项目，只使用 `project_ids`。控制台目前也还不能显示或编辑只读项目，请通过下面的接口设置。
+</Note>
 
 ## 权限
 
@@ -30,7 +37,7 @@ Boundary 引用的每个项目、Actor 和 Agent 都必须属于它的工作空�
 
 | 请求中引用了 | 需要对它有的权限 |
 |--------------|------------------|
-| `project_ids` 中的项目 | `project:mem_search` 和 `project:doc_search` |
+| `project_ids` 或 `read_only_project_ids` 中的项目 | `project:mem_search` 和 `project:doc_search` |
 | `human_actor_id` | `workspace_actor:fact_search` |
 | `agent_id` | `workspace_agent:fact_search` |
 

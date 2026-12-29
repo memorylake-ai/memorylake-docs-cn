@@ -28,7 +28,11 @@ Boundary 所属的工作空间。之后不能修改。
 </ParamField>
 
 <ParamField body="project_ids" type="string[]">
-范围内的项目。不传或传空数组表示不把范围收窄到特定项目。
+读写项目：在这些项目里检索记忆，也往里写入记忆。同一个项目不能同时出现在 `read_only_project_ids` 中。
+</ParamField>
+
+<ParamField body="read_only_project_ids" type="string[]">
+只读项目：只在这些项目里检索记忆，从不往里写入。同一个项目不能同时出现在 `project_ids` 中。
 </ParamField>
 
 <ParamField body="human_actor_id" type="string">
@@ -49,6 +53,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/boundaries' \
     "name": "Alice Chen - Support Assistant",
     "custom_id": "user-ext-001",
     "project_ids": ["proj-b93e8d95a8705bcc4ec42a65ba4cc7f8"],
+    "read_only_project_ids": ["proj-3f1c9a7e5b2d4086a1c3e5f7b9d2a4c6"],
     "human_actor_id": "actor-8d093c0578ffeb19f8fa10ea28ee9362",
     "agent_id": "agent-f8bf71ab17ed8eccad8c0e8ae708273f"
   }'
@@ -63,7 +68,8 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/boundaries' \
   <ResponseField name="custom_id" type="string">您为 Boundary 设置的自有标识符（如有）</ResponseField>
   <ResponseField name="workspace_id" type="string">Boundary 所属的工作空间</ResponseField>
   <ResponseField name="name" type="string">Boundary 名称</ResponseField>
-  <ResponseField name="project_ids" type="string[]">范围内的项目。不把范围收窄到特定项目时不出现。</ResponseField>
+  <ResponseField name="project_ids" type="string[]">读写项目：在这些项目里检索记忆，也往里写入记忆。没有时不出现。</ResponseField>
+  <ResponseField name="read_only_project_ids" type="string[]">只读项目：只在这些项目里检索记忆，从不往里写入。没有时不出现。</ResponseField>
   <ResponseField name="human_actor_id" type="string">范围内的 Actor。未设置时不出现。</ResponseField>
   <ResponseField name="agent_id" type="string">其记忆在范围内的 Agent。未设置时不出现。</ResponseField>
 </Expandable>
@@ -76,6 +82,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/boundaries' \
 | 状态码 | 错误码 | 何时出现 |
 |--------|--------|----------|
 | `400` | `INVALID_ARGUMENT` | 项目不在该工作空间内，或 Actor / Agent 不存在或未绑定到该工作空间。消息里会指出是哪个字段。 |
+| `400` | `INVALID_ARGUMENT` | 同一个项目同时出现在 `project_ids` 和 `read_only_project_ids` 中。消息里会列出这些项目。 |
 | `400` | `ACTOR_INACTIVE` | Actor 或 Agent 已被删除 |
 | `403` | `ACCESS_DENIED` | 您没有 `boundary:create`，或对请求中引用的某个对象没有检索权限 |
 | `404` | `NOT_FOUND` | 工作空间不存在 |
@@ -91,6 +98,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/boundaries' \
     "workspace_id": "ws-8001856949ad4f6a5b6226f415ffa877",
     "name": "Alice Chen - Support Assistant",
     "project_ids": ["proj-b93e8d95a8705bcc4ec42a65ba4cc7f8"],
+    "read_only_project_ids": ["proj-3f1c9a7e5b2d4086a1c3e5f7b9d2a4c6"],
     "human_actor_id": "actor-8d093c0578ffeb19f8fa10ea28ee9362",
     "agent_id": "agent-f8bf71ab17ed8eccad8c0e8ae708273f"
   }
