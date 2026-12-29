@@ -534,7 +534,9 @@ Agent 自己的事实——它学到了什么、应当如何行事——在工�
 
 允许您在工作空间内发起和参与 Agent-to-Agent (A2A) 协议操作。
 
-**缺少时：** 对此工作空间的 A2A 请求返回 403。
+**还需要：** 通过 A2A 开始新会话时，还需要对该 Agent 有 `workspace_agent:fact_add` 和 `workspace_agent:fact_search`。见 [A2A 集成](/features/memorylake/api-reference/a2a/overview)。
+
+**缺少时：** 对该 Agent 的 A2A 请求返回 403。
 
 **Identifier：** `workspace_agent:a2a`
 

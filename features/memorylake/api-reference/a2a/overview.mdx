@@ -3,13 +3,18 @@ title: "A2A 集成"
 description: "使用标准 A2A 协议与 MemoryLake Agent 通信"
 ---
 
-MemoryLake 实现了 Google 的 [A2A（Agent 对 Agent）协议](https://a2a-protocol.org/)。如果您已熟悉 A2A，可以使用任何兼容 A2A 的客户端与 MemoryLake Agent 交互。
+MemoryLake 实现了 [A2A（Agent 对 Agent）协议](https://a2a-protocol.org/)，这是由 Linux 基金会托管的开放标准。如果您已熟悉 A2A，可以使用任何兼容 A2A 的客户端与 MemoryLake Agent 交互。
 
 有关标准请求和响应 schema，请参阅 [A2A 规范](https://a2a-protocol.org/latest/specification/)。官方 SDK 可在 [github.com/a2aproject](https://github.com/a2aproject) 获取。
 
 <Note>
-**所需权限：** `workspace_agent:a2a`
+**所需权限：** `workspace_agent:a2a`。开始新会话时，还需要对该 Agent 有 `workspace_agent:fact_add` 和 `workspace_agent:fact_search`，因为 Agent 会在会话中读写它自己的记忆。您指定的 [Actor](#记忆与身份) 和项目另有各自的权限要求。
 </Note>
+
+## 开始之前
+
+- **把 Agent 绑定到 URL 中的工作空间**，见[绑定 Agent 到工作空间](/features/memorylake/api-reference/agents/bind-agent)。没有绑定时，请求返回 `404 NOT_FOUND`。
+- **使用由 MemoryLake 托管运行时的 Agent**，即 `agent_type` 为 `INTERNAL`（默认值）。`EXTERNAL` Agent 不支持 A2A，请求返回 `400 AGENT_OPERATION_NOT_SUPPORTED`。
 
 ## Base URL
 
@@ -18,6 +23,12 @@ https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/{workspaceId}/age
 ```
 
 直接追加标准 A2A 路径即可 —— 例如 `POST {baseUrl}/message:send` 或 `GET {baseUrl}/tasks/{taskId}`。
+
+**Agent Card** 与 base URL 同级，不在它下面。它列出 Agent 的名称、描述、技能和接口，所需的 API Key 和权限与其他路由相同：
+
+```
+GET https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/{workspaceId}/agents/{agentId}/.well-known/agent-card.json
+```
 
 ## 协议版本
 
@@ -32,7 +43,9 @@ MemoryLake 并行暴露两套 A2A 路由，分别对应一个协议版本；每�
 `/v1/` 路径前缀指的是较旧的 **A2A v0.3** 传输格式，而非协议 1.0 版本。不带前缀的路由实现的才是当前的 **A2A v1.0** 格式。请确保请求体结构与所调用的路由匹配 —— v0.3 风格的 REST 请求体（`message.content`）会被 v1.0 REST 路由拒绝，反之亦然。
 </Warning>
 
-走 JSON-RPC 时，两个协议版本都 POST 到不带后缀的 `{baseUrl}`，由 `method` 指定具体操作：v1.0 使用 `SendMessage`、`SendStreamingMessage`、`GetTask`、`CancelTask`、`SubscribeToTask`；v0.3 使用 `message/send`、`message/stream`、`tasks/get`、`tasks/cancel`、`tasks/resubscribe`。协议版本由方法名协商得出；v1.0 客户端还应额外发送 `A2A-Version: 1.0`。
+走 JSON-RPC 时，两个协议版本都 POST 到不带后缀的 `{baseUrl}`，由 `method` 指定具体操作：v1.0 使用 `SendMessage`、`SendStreamingMessage`、`GetTask`、`ListTasks`、`CancelTask`、`SubmitTaskFeedback`；v0.3 使用 `message/send`、`message/stream`、`tasks/get`、`tasks/cancel`。v1.0 的方法必须带 `A2A-Version: 1.0` 请求头：不带时请求会按 v0.3 处理，并以 JSON-RPC 错误 `-32009` 被拒绝。v0.3 的方法不要带这个请求头。REST 路由不需要它。
+
+要订阅任务，无论用哪种传输方式发消息，都请使用 [REST 路由](#跟踪任务)。目前不能通过 JSON-RPC 订阅（`SubscribeToTask`、`tasks/resubscribe`）。
 
 四组路由都接受同一个 `configuration` 对象，以及下文描述的同一套 MemoryLake 扩展。两个协议版本对「是否等待任务完成」的开关叫法不同：
 
@@ -41,16 +54,16 @@ MemoryLake 并行暴露两套 A2A 路由，分别对应一个协议版本；每�
 | `returnImmediately` | v1.0 | boolean | 为 `true` 时任务一创建就返回，不等它执行完。默认 `false`，即等任务完成后再返回。v1.0 路由会忽略 `blocking`。 |
 | `blocking` | v0.3 | boolean | 为 `true` 时等任务执行完成后再返回。不传时 REST 路由会立即返回，JSON-RPC 方法则会等待，所以请显式设置。 |
 | `historyLength` | 两者 | integer | 响应中携带的任务历史消息条数（取最近若干条）。传 `0` 时不返回 `history`。不传时返回完整历史，但 v0.3 REST 不传时不返回 `history`。 |
-| `acceptedOutputModes` | 两者 | array | 客户端可处理的输出 MIME 类型。 |
+| `acceptedOutputModes` | 两者 | array | 为兼容 A2A 规范而接受，对回答没有影响。 |
 
 <Note>
 **不支持推送通知。** Agent Card 声明 `pushNotifications: false`，传 `pushNotificationConfig`（v0.3）或 `taskPushNotificationConfig`（v1.0）都不会收到回调。要跟踪任务进度，请使用流式响应，或[订阅这个任务](#跟踪任务)。
 </Note>
 
 <Warning>
-**同一会话一次只处理一条消息。** 使用相同 `contextId` 的消息属于同一个会话，同一会话同一时间只能处理一条消息。上一条消息仍在处理时（包括非阻塞发送后任务尚未结束），用同一 `contextId` 发送的新消息会被直接拒绝（`400 INVALID_ARGUMENT`），不会排队。请等上一条消息的响应或任务结束后再发送下一条；需要并行处理的请求，请为每个请求使用不同的 `contextId`。
+**同一会话一次只处理一条消息。** 使用相同 `contextId` 的消息属于同一个会话，同一会话同一时间只能处理一条消息。上一条消息仍在处理时（包括非阻塞发送后任务尚未结束，或任务正在[等您回复](#回复-agent-的提问)），用同一 `contextId` 发送的新消息会被直接拒绝（`400 INVALID_ARGUMENT`），不会排队。请等上一条消息的响应或任务结束后再发送下一条；需要并行处理的请求，请为每个请求使用不同的 `contextId`。
 
-**一个会话只对应一个 Agent。** `contextId` 归属于第一次使用它的 Agent，用同一个 `contextId` 向其他 Agent 发送的消息会被拒绝。要与另一个 Agent 对话，请使用新的 `contextId` 开启新会话。
+**一个会话只对应一个 Agent 和一个 Actor。** `contextId` 归属于第一次使用它的 Agent 和 [Actor](#记忆与身份)，以及发起会话的调用方。用同一个 `contextId` 发给其他 Agent、换成其他 Actor，或由其他调用方发送的消息都会被拒绝。要更换其中任何一个，请使用新的 `contextId` 开启新会话。
 </Warning>
 
 ## MemoryLake 扩展
@@ -75,7 +88,8 @@ MemoryLake 通过 `metadata.memorylake` 命名空间扩展了标准 A2A 协议�
 
 - **默认值：** 当前认证用户在该工作空间里的 Actor。该用户在这里没有 Actor 时，请求返回 `400 STATE_NOT_READY`。
 - **必须**是已绑定到该工作空间的 Actor。其他 ID 返回 `400`，已删除的 Actor 返回 `400 ACTOR_INACTIVE`。
-- **权限：** 需要对该 Actor 有 `workspace_actor:fact_add` 和 `workspace_actor:fact_search`。会话开始时校验一次；之后某条消息带来会话里还没有过的 Actor 时，会再校验。
+- **权限：** 需要对该 Actor 有 `workspace_actor:fact_add` 和 `workspace_actor:fact_search`。会话开始时校验。
+- **在会话内固定。** 第一条消息传了 `actorId`，同一会话之后的每条消息都要传相同的值。不传表示使用您自己的 Actor；消息的 Actor 不属于这个会话时，返回 `400`。
 </ParamField>
 
 <ParamField body="readWriteProjectIds" type="string[] | string">
@@ -106,7 +120,7 @@ Agent 可以检索（文档和记忆）但不会写入的其他项目。用于�
 </ParamField>
 
 <ParamField body="skipMemory" type="boolean" default="false">
-为 `true` 时，这条消息不使用记忆：Agent 不检索记忆和项目文档，这条消息的内容也不会写入记忆。会话照常创建，对 Actor 和项目的权限照常校验。
+为 `true` 时，这条消息不使用记忆：Agent 不检索记忆和项目文档，这条消息的内容也不会写入记忆。会话照常创建，对 Actor 和项目的权限照常校验。请不要与[附带文件](#附带文件)或 `document://` 引用同时使用：没有项目，Agent 读不到这些文件，任务会失败。
 </ParamField>
 
 ### 运行配置
@@ -133,7 +147,7 @@ Agent 可以检索（文档和记忆）但不会写入的其他项目。用于�
   </ParamField>
 
   <ParamField body="capabilitiesOverride" type="object">
-  为这一条消息额外开启的能力，键是能力名，值是该能力的配置。可用 `web_search`、`web_fetch`、`pii`、`vega`、`dataset`。各能力的作用，以及它与 Agent 自身配置的关系，见[按消息开启能力](#按消息开启能力)。
+  为这一条消息额外开启的能力，键是能力名，值是该能力的配置。可用 `web_search`、`web_fetch`、`hitl`、`pii`、`vega`、`citations`。各能力的作用，以及它与 Agent 自身配置的关系，见[按消息开启能力](#按消息开启能力)。
   </ParamField>
 </Expandable>
 </ParamField>
@@ -142,7 +156,7 @@ Agent 可以检索（文档和记忆）但不会写入的其他项目。用于�
 这条消息的运行选项。
 <Expandable title="运行选项字段">
   <ParamField body="language" type="string">
-  Agent 回答使用的语言，填语言名称，例如 `English`、`Chinese`、`Japanese`。`en` 视为 `English`，`zh` 或 `cn` 视为 `Chinese`，其他值按原样使用。不传时，Agent 用用户提问的语言回答。
+  Agent 回答使用的语言，填语言名称，例如 `English`、`Chinese`、`Japanese`；也可以填代码：语言代码（`en`、`zh`、`ja`）、以一种语言为主的国家代码（`cn`、`jp`、`kr`）或区域代码（`en-US`、`zh-TW`、`pt-BR`）。代码不区分大小写。无法识别的值按原样使用。不传时，Agent 用用户提问的语言回答。
   </ParamField>
 </Expandable>
 </ParamField>
@@ -157,7 +171,7 @@ Agent 可以检索（文档和记忆）但不会写入的其他项目。用于�
   "web_fetch": {},
   "pii": {},
   "vega": {},
-  "dataset": { "enabled_service_bundles": ["nl2sql"] }
+  "citations": {}
 }
 ```
 
@@ -165,16 +179,17 @@ Agent 可以检索（文档和记忆）但不会写入的其他项目。用于�
 |---|---|---|
 | `web_search` | 联网搜索。加上 `open_datasets` 后，还会检索 MemoryLake 精选的 Open Data 数据集。 | `open_datasets`（可选）：数据集标识符数组，可用值见[列出 Open Data 数据集](/features/memorylake/api-reference/a2a/list-open-data-collections)。只需联网搜索时传 `{}`。 |
 | `web_fetch` | 按 URL 读取网页正文，例如用户发来一个链接请 Agent 总结。 | 无，传 `{}`。 |
-| `pii` | 在消息发给模型之前遮盖个人信息：邮箱、中国大陆手机号与身份证号、银行卡号、IP 地址等会被替换成 `[EMAIL_REDACTED]` 这样的占位符。模型看不到原值，所以回答里也只有占位符；会话记录保留原文。 | 无，传 `{}`。 |
+| `hitl` | 让 Agent 可以向您提问，等您回答后再继续（人在回路，human in the loop）。见[回复 Agent 的提问](#回复-agent-的提问)。 | 无，传 `{}`。 |
+| `pii` | 在消息发给模型之前遮盖个人信息：邮箱、中国大陆手机号与身份证号、银行卡号、IP 地址等会被替换成 `[EMAIL_REDACTED]` 这样的占位符。模型看到的是占位符而不是原值，所以回答里也只有占位符；会话记录保留原文。**并非所有内容都会遮盖：** 消息带有图片时，其中的文字不会遮盖；Agent 检索到的记忆也不会遮盖。 | 无，传 `{}`。 |
 | `vega` | 生成图表：Agent 可以把数据画成柱状图、折线图、饼图、散点图等图表。 | 无，传 `{}`。 |
-| `dataset` | 数据库查询：Agent 可以用自然语言查询团队里已接入的数据库，会先列出可用的库、查看表结构，再执行查询。可查询的是团队下的全部数据库，不限于本次请求的项目。数据库的接入见[数据库 API 概览](/features/memorylake/api-reference/database/overview)。 | `enabled_service_bundles`：传 `["nl2sql"]`，目前只支持这一个值。 |
+| `citations` | 标注来源：响应会给出回答依据的来源；来源是 PDF 里的段落时，还会给出它的页码和位置。见[引用来源](#引用来源)。 | 无，传 `{}`。 |
 
 使用时请注意：
 
 - **只对这一条消息生效。** 同一会话的下一条消息不带这个覆盖，就不会开启。
-- **Agent 默认没有这些能力。** 不传覆盖时，只有 Agent 自身配置了联网搜索或读取网页，它才会使用（见[创建 Agent](/features/memorylake/api-reference/agents/create-agent) 的 `capabilities`）。`pii`、`vega` 和 `dataset` 只能在这里开启。
+- **Agent 默认没有这些能力。** 不传覆盖时，只有 Agent 自身配置了联网搜索或读取网页，它才会使用（见[创建 Agent](/features/memorylake/api-reference/agents/create-agent) 的 `capabilities`）。`hitl`、`pii`、`vega` 和 `citations` 只能在这里开启。`vega` 要和 `citations` 一起开启：图表[以引用的形式返回](#图表)，只开 `vega` 收不到图表。
 - **传入的配置会替换 Agent 自身的配置。** 请给出该能力完整的配置，不要指望从 Agent 那里继承字段。例如 Agent 的 `web_search` 配置了 `open_datasets`，而这次只传 `"web_search": {}`，这条消息就不会检索任何 Open Data 数据集。
-- **只能开启，不能关闭。** 不传某个能力，即沿用 Agent 自身的配置；传 `null` 也关不掉 Agent 已有的能力。`{"enabled": false}` 更要避免：并没有 `enabled` 这个字段，它会被当成 `{}`，反而以默认配置**开启**该能力，即使 Agent 原本没有。需要不带某个能力运行时，请使用没有配置该能力的 Agent。
+- **只能开启，不能关闭。** 不传某个能力，即沿用 Agent 自身的配置；也不能靠传 `null` 或 `{"enabled": false}` 来关闭 Agent 已有的能力。需要不带某个能力运行时，请使用没有配置该能力的 Agent。
 
 <Warning>
 **写错不会报错。** 拼错的能力名会被忽略。某个能力的配置不合法时（例如 `open_datasets` 传成字符串、`web_search` 传成 `true`），整个能力会被丢弃，请求照常返回 200，只是这次没有该能力。不认识的 Open Data 标识符会被跳过，全部无效时只做普通联网搜索。只有 `capabilitiesOverride` 本身不是对象（例如传成数组）时才会返回 400。如果 Agent 表现得像是没开某个能力，请先核对您请求里的能力名和配置。
@@ -185,6 +200,16 @@ Agent 可以检索（文档和记忆）但不会写入的其他项目。用于�
 发送一条消息涉及三个彼此独立的选择 —— **协议版本**（v1.0 / v0.3）×**方法**（send / stream）×**传输方式**（REST / JSON-RPC），因此共有 8 种有效组合。以下把 8 种全部列出。
 
 下表的路径均相对于上文的 base URL；JSON-RPC 一律 POST 到不带后缀的 base URL，由 `method` 指定操作。
+
+无论使用哪种组合，消息都有这些字段：
+
+| 消息字段 | 必填 | 说明 |
+|---|---|---|
+| `messageId` | 是 | 由您为这条消息生成的 ID，例如 UUID。不传时请求会被拒绝。 |
+| `role` | 是 | `ROLE_USER`；v0.3 JSON-RPC 为 `user`。 |
+| `parts` | 是 | 消息的文字和[文件](#附带文件)。v0.3 REST 上字段名是 `content`。Agent 不会读取 `data` part。 |
+| `contextId` | 否 | 要继续的会话，最多 255 个字符。不传即开启新会话。 |
+| `taskId` | 否 | 只用于[回复 Agent 的提问](#回复-agent-的提问)。 |
 
 | # | 组合 | 请求 | header |
 |---|---|---|---|
@@ -212,6 +237,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
   -H 'Content-Type: application/json' \
   -d '{
     "message": {
+      "messageId": "msg-1",
       "role": "ROLE_USER",
       "parts": [
         { "text": "How do I configure two-factor authentication?" }
@@ -247,6 +273,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
   -H 'Accept: text/event-stream' \
   -d '{
     "message": {
+      "messageId": "msg-2",
       "role": "ROLE_USER",
       "parts": [
         { "text": "Summarize our last meeting notes" }
@@ -267,6 +294,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
   -H 'Content-Type: application/json' \
   -d '{
     "message": {
+      "messageId": "msg-3",
       "role": "ROLE_USER",
       "content": [
         { "text": "How do I configure two-factor authentication?" }
@@ -292,6 +320,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
   -H 'Accept: text/event-stream' \
   -d '{
     "message": {
+      "messageId": "msg-4",
       "role": "ROLE_USER",
       "content": [
         { "text": "Summarize our last meeting notes" }
@@ -309,7 +338,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 
 ### JSON-RPC 传输
 
-两个协议版本共用同一个路径 —— 不带任何后缀的 `POST {baseUrl}`。协议版本由方法名决定；v1.0 客户端还应额外发送 `A2A-Version: 1.0`。
+两个协议版本共用同一个路径 —— 不带任何后缀的 `POST {baseUrl}`。v1.0 的方法必须带 `A2A-Version: 1.0` 请求头，v0.3 的方法不要带。
 
 <CodeGroup>
 ```bash 5 · v1.0 send（JSON-RPC）
@@ -456,6 +485,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 ```json v1.0 REST（message:send、message:stream）
 {
   "message": {
+    "messageId": "msg-1",
     "role": "ROLE_USER",
     "parts": [
       { "text": "对比这两份报告。" },
@@ -494,6 +524,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 ```json v0.3 REST（/v1/message:send、/v1/message:stream）
 {
   "message": {
+    "messageId": "msg-2",
     "role": "ROLE_USER",
     "content": [
       { "text": "对比这两份报告。" },
@@ -547,6 +578,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 ```json v1.0 REST
 {
   "message": {
+    "messageId": "msg-3",
     "role": "ROLE_USER",
     "parts": [
       { "text": "总结这份报告里的风险。" },
@@ -627,7 +659,7 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 <ResponseField name="status" type="object">
 <Expandable title="状态字段">
   <ResponseField name="state" type="string">
-  任务结束后为 `TASK_STATE_COMPLETED`、`TASK_STATE_FAILED` 或 `TASK_STATE_CANCELED`；仍在执行时为 `TASK_STATE_SUBMITTED` 或 `TASK_STATE_WORKING`。
+  任务结束后为 `TASK_STATE_COMPLETED`、`TASK_STATE_FAILED` 或 `TASK_STATE_CANCELED`；仍在执行时为 `TASK_STATE_SUBMITTED` 或 `TASK_STATE_WORKING`；Agent 在[等您回复](#回复-agent-的提问)时为 `TASK_STATE_INPUT_REQUIRED`。
   </ResponseField>
   <ResponseField name="message" type="object">
   只在任务失败时出现：一条消息，其 `parts[0].text` 是错误说明。
@@ -640,10 +672,12 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
 </ResponseField>
 
 <ResponseField name="history" type="array">
-您发出的消息，之后按顺序是 Agent 的消息：执行过程中写的文字、思考内容，以及[工具调用](#工具调用)。连续的文字会合并成一条消息。`configuration.historyLength` 只保留最后 N 条，传 `0` 时不返回 `history`。
+您发出的消息，之后按顺序是 Agent 的消息：执行过程中写的文字、思考内容、[工具调用](#工具调用)，以及[引用来源](#引用来源)。连续的文字会合并成一条消息。`configuration.historyLength` 只保留最后 N 条，传 `0` 时不返回 `history`。
 </ResponseField>
 
 传 `returnImmediately: true`（v1.0）或 `blocking: false`（v0.3）时，任务一创建就返回：状态为 `TASK_STATE_SUBMITTED`（也可能已经是 `TASK_STATE_WORKING`），`history` 里只有您发出的消息，没有 artifact。任务会在后台继续执行；要拿到回答，请[订阅这个任务](#跟踪任务)。
+
+**一次请求最多等待 5 分钟。** 任务用时更长时，请求返回 `500`，任务仍会继续执行。耗时较长的任务请使用流式响应，或者传 `returnImmediately: true`（v0.3：`blocking: false`）后再订阅。如果请求已经超时，可以用[列出任务](#列出任务)找到它的任务，再订阅。
 
 ### 流式发送
 
@@ -655,9 +689,10 @@ curl -X POST 'https://app.memorylake.cn/openapi/memorylake/api/v3/workspaces/ws-
    - 一段回答文字。文字是**增量**下发的，需要依次拼接；每段都有自己的 `messageId`；
    - 一段思考内容，带 `metadata.adk_thought: true`；
    - 一次[工具调用或工具结果](#工具调用)；
+   - 一批[引用来源](#引用来源)，仅在开启 `citations` 能力时出现；
    - Agent 生成的文件，形如 `{"url": "...", "mediaType": "...", "filename": "..."}`。
 4. **`artifactUpdate`**：回答，见[回答内容](#回答内容)。
-5. **`statusUpdate`**：最终状态，`TASK_STATE_COMPLETED`、`TASK_STATE_FAILED`（`status.message` 里是错误说明）或 `TASK_STATE_CANCELED`。之后流结束。
+5. **`statusUpdate`**：最终状态，`TASK_STATE_COMPLETED`、`TASK_STATE_FAILED`（`status.message` 里是错误说明）或 `TASK_STATE_CANCELED`。之后流结束。Agent [向您提问](#回复-agent-的提问)时，流会在 `TASK_STATE_INPUT_REQUIRED` 处结束，没有 artifact。
 
 文字片段只用于实时展示，最终回答请以 artifact 为准：片段里还包含 Agent 在调用工具前写的过渡文字，artifact 里的文字才是完整的最终回答。以 `:` 开头的行是保活注释，忽略即可。
 
@@ -683,6 +718,105 @@ data: {"statusUpdate": {"taskId": "run-7828…6073", "contextId": "ctx-demo-1", 
 
 为便于阅读，ID 用 `…` 做了缩写，重复字段也已省略。
 
+**断开流会取消任务。** 在收到最终状态之前断开 `message:stream`，任务就会被取消，而已取消的任务无法订阅。如果任务不能因为连接中断而停止，请改为传 `returnImmediately: true`（v0.3：`blocking: false`）后再[订阅](#跟踪任务)：断开订阅不影响任务，之后可以重新订阅。
+
+### 响应结构
+
+下面是上述响应对应的类型定义，以 v1.0 的返回为准。走 JSON-RPC 时，同样的对象放在 `result` 下。标有 `?` 的字段可能不出现；响应里也可能带有这里没有列出的字段，认不出的忽略即可。
+
+```ts
+// message:send 的响应
+interface SendMessageResponse {
+  task: Task;
+}
+
+// message:stream 和 tasks/{taskId}:subscribe 的每个事件，
+// 三个字段恰好出现一个
+interface StreamEvent {
+  task?: Task;
+  statusUpdate?: TaskStatusUpdateEvent;
+  artifactUpdate?: TaskArtifactUpdateEvent;
+}
+
+interface Task {
+  id: string;               // run- 加 32 位十六进制字符
+  contextId: string;        // 所属会话
+  status: TaskStatus;
+  artifacts?: Artifact[];   // 最多一个，名为 result
+  history?: Message[];
+}
+
+interface TaskStatus {
+  state: TaskState;
+  message?: Message;        // 流里是进展，任务失败时是错误说明
+  timestamp?: string;       // 只在 GET tasks/{taskId} 和 GET tasks 中返回
+}
+
+interface TaskStatusUpdateEvent {
+  taskId: string;
+  contextId: string;
+  status: TaskStatus;
+}
+
+interface TaskArtifactUpdateEvent {
+  taskId: string;
+  contextId: string;
+  artifact: Artifact;
+  lastChunk: boolean;       // 总是 true：回答一次性给出
+}
+
+interface Artifact {
+  artifactId: string;
+  name: string;             // result
+  parts: Part[];
+  metadata?: object;
+}
+
+interface Message {
+  messageId: string;
+  taskId: string;
+  contextId: string;
+  role: "ROLE_USER" | "ROLE_AGENT";
+  parts: Part[];
+}
+
+// text、data、url、raw 恰好出现一个
+interface Part {
+  text?: string;
+  data?: object;
+  url?: string;             // 文件链接
+  raw?: string;             // 文件内容，base64 编码
+  filename?: string;        // 仅文件
+  mediaType?: string;       // 仅文件
+  metadata?: {
+    adk_type?: "function_call" | "function_response" | "annotation";
+    adk_thought?: boolean;  // 思考内容为 true
+  };
+}
+```
+
+`GET {baseUrl}/tasks/{taskId}` 和 `:cancel` 直接返回 `Task` 本身，外面没有 `task` 这一层。
+
+任务处于以下状态之一：
+
+| `state` | v0.3 JSON-RPC | 含义 | 该做什么 |
+|---|---|---|---|
+| `TASK_STATE_SUBMITTED` | `submitted` | 已创建，尚未开始。 | 等待。 |
+| `TASK_STATE_WORKING` | `working` | Agent 正在执行。 | 等待。 |
+| `TASK_STATE_INPUT_REQUIRED` | `input-required` | Agent 提出了问题。 | [回复](#回复-agent-的提问)，或[取消任务](#取消任务)。 |
+| `TASK_STATE_COMPLETED` | `completed` | 已完成。 | 读取名为 `result` 的 artifact。 |
+| `TASK_STATE_FAILED` | `failed` | 执行失败。 | 读取 `status.message`。 |
+| `TASK_STATE_CANCELED` | `canceled` | 已取消。 | 仍需要回答时，重新发送消息。 |
+
+要判断一个 `data` part 装的是什么，请依次检查：
+
+| 识别方式 | 内容 | 出现位置 |
+|---|---|---|
+| `metadata.adk_type` 为 `function_call` 或 `function_response` | [工具调用](#工具调用)，包括[向您提出的问题](#回复-agent-的提问) | 流、`history` |
+| `metadata.adk_type` 为 `annotation` | [引用来源](#引用来源) | 流、`history` |
+| `data.kind` 为 `attachments` 或 `recommended_questions` | 文件和推荐追问，见[回答内容](#回答内容) | 名为 `result` 的 artifact |
+| `data` 里有 `citation_graph` 字段 | [引用图](#引用图) | 名为 `result` 的 artifact |
+
 ### 回答内容
 
 名为 `result` 的 artifact 以一组 part 承载回答：
@@ -690,10 +824,10 @@ data: {"statusUpdate": {"taskId": "run-7828…6073", "contextId": "ctx-demo-1", 
 | Part | 形式 | 说明 |
 |---|---|---|
 | 回答文字 | `{"text": "..."}` | 最终回答。 |
-| 附件 | `{"data": {"kind": "attachments", "attachments": [...]}}` | Agent 生成的文件。每项包含 `name`、`mime_type`、`presign_url`（下载链接）和 `description`；文件保存失败时 `committed` 为 `false`，`error` 说明原因。 |
+| 附件 | `{"data": {"kind": "attachments", "attachments": [...]}}` | Agent 生成的文件。每项包含 `name`、`mime_type`、`presign_url`（下载链接）和 `description`；文件保存失败时 `committed` 为 `false`，`error` 说明原因。这里和流里的文件链接都是临时的，请在收到时就下载：重新订阅任务拿到的是同一个链接，不会换成新的。 |
 | 推荐追问 | `{"data": {"kind": "recommended_questions", "questions": ["..."]}}` | 用户接下来可能想问的问题。只在 Agent 给出推荐时出现。 |
 
-artifact 和流里还可能出现其他 `data` part。遇到不认识的 `kind`，或者没有 `kind` 的 `data` part，跳过即可。`data` part 里的数字会以浮点数返回，例如 `2` 会变成 `2.0`。
+artifact 和流里还可能出现其他 `data` part。`data` part 按 `kind` 识别，[工具调用](#工具调用)和[引用来源](#引用来源)则按 `metadata.adk_type` 识别；认不出的跳过即可。`data` part 里的数字会以浮点数返回，例如 `2` 会变成 `2.0`。
 
 ### 工具调用
 
@@ -706,11 +840,273 @@ Agent 的工具调用以 `data` part 的形式出现，用 `metadata.adk_type` �
 
 工具调用上可能还带有 `metadata.adk_thought_signature`，这是一个不透明的值，忽略即可。
 
+### 引用来源
+
+消息开启 [`citations` 能力](#按消息开启能力)后，Agent 会给出回答所依据的来源。引用以 `data` part 的形式返回，`metadata.adk_type` 为 `annotation`：在流里出现在 `result` artifact 之前，在 `history` 里也有。artifact 的文字里不带引用标记，请根据这些引用自行添加。并非每句话都有引用；回答没有引用任何来源时，不会出现这种 part。
+
+```json
+{
+  "data": {
+    "annotations": [
+      {
+        "annotation_id": "1",
+        "matcher": { "type": "sentence", "sentence": "Full-time employees accrue 15 days of paid leave per year" },
+        "data": {
+          "type": "chunk_citation",
+          "source_file_name": "employee-handbook.pdf",
+          "source_file_mime_type": "chunk/text",
+          "content": "Full-time employees accrue 15 days of paid leave per calendar year...",
+          "page_number": 4.0,
+          "bounding_boxes": [
+            { "page_number": 4.0, "left": 0.1173, "top": 0.8012, "right": 0.8888, "bottom": 0.9421 },
+            { "page_number": 5.0, "left": 0.1173, "top": 0.0987, "right": 0.8888, "bottom": 0.2134 }
+          ]
+        }
+      }
+    ]
+  },
+  "metadata": { "adk_type": "annotation" }
+}
+```
+
+`annotations` 里的每一项把回答中的一句话对应到一个来源：
+
+| 字段 | 说明 |
+|---|---|
+| `annotation_id` | 引用编号，字符串。从 1 开始，按在回答里首次出现的顺序编号。同一个来源支撑多句话时，每句话各返回一项，编号相同。 |
+| `matcher.sentence` | 该来源支撑的那句话。在回答文字里找到它，就能确定标记的位置。来源是图片或图表时为空，因为没有对应的文字。 |
+| `data` | 来源，字段取决于 `data.type`。 |
+
+| `data.type` | 来源 | 主要字段 |
+|---|---|---|
+| `chunk_citation` | 项目文档里的段落、表格或图片 | 见下文 |
+| `file_citation` | 数据表，或由数据表计算出的结果 | `name` |
+| `url_citation` | 网页 | `url`、`title` |
+| `quote` | 记忆 | `content` |
+| `chart_citation` | Agent 绘制的图表 | 见[图表](#图表) |
+
+遇到不认识的类型请跳过，这里没有说明的字段请忽略。
+
+`chunk_citation` 有以下字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `source_file_name` | string | 文档名称。 |
+| `source_file_mime_type` | string | 文字和表格为 `chunk/text`，图片为 `chunk/figure`。 |
+| `content` | string | 段落的文字。可能被截短，开头也可能带有标明页码的说明。 |
+
+#### 页码与位置
+
+`chunk_citation` 还会给出段落在文档里的位置，您可以据此打开文档的对应页面，并框出来源：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `page_number` | number 或 `null` | 段落起始页的页码，从 1 开始。 |
+| `bounding_boxes` | array 或 `null` | 段落所占的矩形。跨页的段落在每一页上都至少有一个，所以页码请以每个矩形自己的 `page_number` 为准。 |
+
+`left`、`top`、`right`、`bottom` 是占页面宽度和高度的比例，取值 0 到 1，以页面左上角为原点。画框时，把 `left` 和 `right` 乘以渲染后页面的宽度，把 `top` 和 `bottom` 乘以高度。
+
+使用时请注意：
+
+- **框标出的是一块区域，不是具体的字句。** 表格和图片框的是整张表、整张图。文字框的是页面上连续的一整块文字，遇到表格或图片才断开，所以在纯文字页上，框会覆盖页面的大部分。
+- **两个字段都可能为 `null`。** 来源没有页（例如电子表格、纯文本文件），或者位置未知时，两个字段都是 `null`。也可能只有 `page_number`，没有 `bounding_boxes`。
+- **Word 和 PowerPoint 文件也有页码。** 页码和位置以 MemoryLake 渲染出的页面为准，可能与您在 Word 或 PowerPoint 里看到的不同。
+- **同一份文档可能有多个编号。** 文档里不同位置的段落是不同的引用，各有自己的位置。
+- **页码以浮点数返回**，与 `data` part 里的其他数字一样：是 `4.0` 而不是 `4`。当作整数使用前请先转换。
+
+#### 引用图
+
+`result` artifact 里还有一个 `data` part，包含回答背后的来源以及它们之间的派生关系。它没有 `kind`，请按 `citation_graph` 字段识别：
+
+| 字段 | 说明 |
+|---|---|
+| `citations` | 每个引用编号（`citation_index`）对应图中的哪个来源（`node_id`）。 |
+| `citation_graph` | 各个来源，放在 `nodes` 下，以 `node_id` 为键。来源的 `parent_node_ids` 指出它依据哪些来源，例如一段文字出自哪份文档。 |
+| `output_ref_map` | 回答中的哪些片段引用了哪些编号。 |
+
+#### 图表
+
+消息同时开启 `vega` 和 `citations` 时，Agent 绘制的每张图表都以一条 `chart_citation` 返回。您收到的是图表的规格，需要自行渲染：
+
+```json
+{
+  "annotation_id": "2",
+  "matcher": { "type": "sentence", "sentence": "" },
+  "data": {
+    "type": "chart_citation",
+    "name": "Revenue by region",
+    "chart_spec_type": "vega",
+    "chart_spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"mark\": \"bar\", ...}"
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `name` | 图表标题，可能为空。 |
+| `chart_spec_type` | 规格对应的图表库：`vega`，包括 Vega-Lite。 |
+| `chart_spec` | 图表规格，是一个 JSON 字符串。解析后交给 Vega 渲染器绘制，例如 [vega-embed](https://github.com/vega/vega-embed)。 |
+
 ### 跟踪任务
 
 `GET {baseUrl}/tasks/{taskId}`（v0.3：`{baseUrl}/v1/tasks/{taskId}`）只返回任务的 `id`、`contextId` 和 `status`（含 `state` 与 `timestamp`）：不包含回答和历史，失败的任务也不带错误说明。
 
+您只能访问自己通过这个 Agent 发起的任务。团队里其他调用方发起的任务，会按不存在处理（`404`）。
+
 要拿到一个没有等待的任务的回答，请订阅它：`GET {baseUrl}/tasks/{taskId}:subscribe`（v0.3：`{baseUrl}/v1/tasks/{taskId}:subscribe`），并带上 `Accept: text/event-stream`。它会从头重放该任务的事件，格式与 `message:stream` 相同，只是开头没有 `task` 事件；之后实时跟随，直到任务结束。已经失败或被取消的任务无法订阅。
+
+如果任务停下来[向您提问](#回复-agent-的提问)，订阅会报告 `TASK_STATE_INPUT_REQUIRED` 并保持打开。重放一个已经回答过提问的任务时，这个状态会出现在流的中间，后面接着任务的其余部分。
+
+### 回复 Agent 的提问
+
+开启 `hitl` 能力（人在回路，human in the loop）后，Agent 可以在任务中途停下来请您做决定，等您回答后再继续。整个过程是同一个任务上的两条消息：发起任务的消息，和您的回复。
+
+#### 允许 Agent 提问
+
+在发起任务的消息里开启 `hitl`：
+
+```json v1.0 REST
+{
+  "message": {
+    "messageId": "msg-1",
+    "role": "ROLE_USER",
+    "parts": [{ "text": "Write the quarterly market report." }],
+    "contextId": "ctx-demo-1"
+  },
+  "metadata": {
+    "memorylake": {
+      "actorId": "actor-33d6b73298fb43482a765643ff92444b",
+      "overrides": {
+        "capabilitiesOverride": { "hitl": {} }
+      }
+    }
+  }
+}
+```
+
+- **只对这个任务生效**，也不能写在 Agent 自身的 `capabilities` 里。回复时不用再传，但下一个任务需要重新开启。
+- **是否提问由 Agent 决定。** 它可能直接给出回答。要让它在特定情况下提问，请在 Agent 的 `system_prompt` 或 `overrides.systemPromptOverride` 里写明，例如“写报告之前，先问清楚要覆盖哪个地区”。
+- **客户端能够作答时才开启。** 没有人回答的问题会让整个会话一直等待。
+
+#### 读取问题
+
+Agent 提问时，任务变为 `TASK_STATE_INPUT_REQUIRED`：`message:stream` 以这个状态结束，等待中的 `message:send` 也会带着它返回，此时还没有 `result` artifact。状态本身不带消息；问题在它之前的[工具调用](#工具调用)里，名为 `ask_user_question`，流和 `history` 里都有：
+
+```json
+{
+  "data": {
+    "id": "call_1",
+    "name": "ask_user_question",
+    "args": {
+      "questions": [
+        {
+          "header": "Region",
+          "question": "Which region should the report cover?",
+          "options": ["North America", "Europe"],
+          "select": "single"
+        }
+      ]
+    }
+  },
+  "metadata": { "adk_type": "function_call" }
+}
+```
+
+`select` 为 `single` 或 `multiple`，表示用户能否选择多个选项；没有这个字段时即为 `single`。`options` 也可能没有，表示这个问题由用户自由填写。
+
+使用 `message:send` 时，问题只出现在 `history` 里，所以不要把 `historyLength` 设为 `0`。使用 v0.3 REST 时，请同时设置 `blocking: true` 和 `historyLength`，否则响应里没有问题。
+
+#### 发送回复
+
+回复时，发送一条新消息，**同时**带上等待中任务的 `taskId` 和 `contextId`，`actorId` 与之前相同：
+
+```json v1.0 REST
+{
+  "message": {
+    "messageId": "msg-2",
+    "role": "ROLE_USER",
+    "parts": [{ "text": "Europe" }],
+    "taskId": "run-e21fffe8d53647f4bc918bb4a8fb7d73",
+    "contextId": "ctx-demo-1"
+  },
+  "metadata": {
+    "memorylake": { "actorId": "actor-33d6b73298fb43482a765643ff92444b" }
+  }
+}
+```
+
+- **只使用文字。** 附带的文件会被忽略，`overrides` 和 `runtimeOptions` 沿用原来那条消息的设置。Agent 一次问了多个问题时，请在这一条消息里全部回答。
+- **这里必须传 `contextId`。** 只传 `taskId` 时，回复会被当作新会话的消息而遭到拒绝。
+- **会话会一直等您回复。** 在您回复或[取消任务](#取消任务)之前，这个会话里的其他消息都会被拒绝。取消之后，就不能再回答这个问题了。
+- **由程序自动回复时，请先查询任务。** 流报告 `TASK_STATE_INPUT_REQUIRED` 时，任务可能还要片刻才能接收回复；回复得太早会被拒绝，错误为 `Session has an active run`。请先[查询任务](#跟踪任务)，状态为 `TASK_STATE_INPUT_REQUIRED` 后再回复。
+
+#### 读取任务的其余部分
+
+任务继续执行，ID 不变，响应或流里是任务的其余部分：
+
+```text
+data: {"task": {"id": "run-e21f…7d73", "contextId": "ctx-demo-1", "status": {"state": "TASK_STATE_WORKING"}, "history": [{"messageId": "msg-2", "role": "ROLE_USER", "parts": [{"text": "Europe"}], …}]}}
+
+data: {"statusUpdate": {…, "status": {"state": "TASK_STATE_WORKING", "message": {"messageId": "run-e21f…7d73-47-call", "role": "ROLE_AGENT", "parts": [{"data": {"id": "call_1", "name": "", "args": {}}, "metadata": {"adk_type": "function_call"}}], …}}}}
+
+data: {"statusUpdate": {…, "status": {"state": "TASK_STATE_WORKING", "message": {"messageId": "run-e21f…7d73-47-response", "role": "ROLE_AGENT", "parts": [{"data": {"id": "call_1", "name": "ask_user_question", "response": "Europe"}, "metadata": {"adk_type": "function_response"}}], …}}}}
+
+data: {"statusUpdate": {…, "status": {"state": "TASK_STATE_WORKING", "message": {"messageId": "run-e21f…7d73-50", "role": "ROLE_AGENT", "parts": [{"text": "The report covers Europe."}], …}}}}
+
+data: {"artifactUpdate": {"taskId": "run-e21f…7d73", "contextId": "ctx-demo-1", "artifact": {"artifactId": "result-run-e21f…7d73", "name": "result", "parts": [{"text": "The report covers Europe."}], "metadata": {}}, "lastChunk": true}}
+
+data: {"statusUpdate": {"taskId": "run-e21f…7d73", "contextId": "ctx-demo-1", "status": {"state": "TASK_STATE_COMPLETED"}}}
+```
+
+- **您的回答会作为工具结果返回**：一个 `function_response`，`id` 与问题一致，`response` 是您回复的文字。
+- **在它之前有一个空的调用**：一个 `function_call`，`id` 相同，`name` 和 `args` 都为空。它不是新的问题，跳过即可。真正的问题，`name` 一定是 `ask_user_question`，`args` 里一定有 `questions` 列表。
+- **`history` 从您的回复开始。** `message:send` 的响应里只有您的回复和之后的内容，不包含最初的消息和问题。
+- **Agent 可能再次提问。** 任务再次变为 `TASK_STATE_INPUT_REQUIRED` 时，用同样的方式回复。
+
+### 列出任务
+
+`GET {baseUrl}/tasks`（v0.3：`{baseUrl}/v1/tasks`；JSON-RPC：`ListTasks`，仅 v1.0）列出您通过这个 Agent 发起的任务，最近更新的在前。
+
+| 查询参数 | 说明 |
+|---|---|
+| `contextId` | 只返回这个会话的任务。 |
+| `status` | 只返回处于该状态的任务，例如 `TASK_STATE_COMPLETED`。REST 也接受 `completed`。 |
+| `statusTimestampAfter` | 只返回状态在此时间之后有变化的任务（RFC 3339）。 |
+| `pageSize` | 每页任务数，1 到 100，默认 50。 |
+| `pageToken` | 上一页返回的 `nextPageToken`。 |
+
+```json
+{
+  "tasks": [
+    {
+      "id": "run-e21fffe8d53647f4bc918bb4a8fb7d73",
+      "contextId": "ctx-demo-1",
+      "status": { "state": "TASK_STATE_COMPLETED", "timestamp": "2026-12-01T08:00:00Z" },
+      "artifacts": [],
+      "history": []
+    }
+  ],
+  "nextPageToken": "",
+  "pageSize": 50,
+  "totalSize": 1
+}
+```
+
+这里的 `artifacts` 和 `history` 总是空的；要拿到回答，请[订阅任务](#跟踪任务)。最后一页的 `nextPageToken` 为空。
+
+### 取消任务
+
+`POST {baseUrl}/tasks/{taskId}:cancel`（v0.3：`{baseUrl}/v1/tasks/{taskId}:cancel`；JSON-RPC：`CancelTask` 或 `tasks/cancel`）停止一个正在执行或正在等您回复的任务，并返回该任务，状态为 `TASK_STATE_CANCELED`。已经结束的任务不能取消，请求返回 `400`。
+
+### 评价任务
+
+`POST {baseUrl}/tasks/{taskId}:feedback`（JSON-RPC：`SubmitTaskFeedback`，`taskId` 放在 `params` 里）记录一个已结束的任务是否有用。这是 MemoryLake 对 A2A 的扩展，仅 v1.0 可用。
+
+```json
+{ "rating": "down", "comment": "The summary left out Q1 revenue." }
+```
+
+`rating` 为 `up` 或 `down`。`comment` 可选，最多 2000 个字符。响应是该任务。再次评价会覆盖之前的评价；评价尚未结束的任务返回 `409`。
 
 ### 错误
 
@@ -721,9 +1117,12 @@ Agent 的工具调用以 `data` part 的形式出现，用 `metadata.adk_type` �
 | 状态码 | `error_code` | 场景 |
 |---|---|---|
 | 400 | `INVALID_ARGUMENT` | 请求不合法。 |
+| 400 | `AGENT_OPERATION_NOT_SUPPORTED` | Agent 是 `EXTERNAL` 类型。 |
 | 402 | `QUOTA_EXCEEDED` | 配额已用完。 |
 | 403 | `ACCESS_DENIED` | 缺少请求所需的权限。 |
 | 404 | `NOT_FOUND` | Agent，或请求里指定的项目、文档不存在，或不在这个工作空间里。 |
+
+MemoryLake 不支持的 JSON-RPC 方法也这样拒绝，返回 `400`，而不是 JSON-RPC 错误。
 
 **Agent 拒绝请求。** Agent 自己的拒绝遵循 A2A 规范，按 Agent 返回的原样（包括状态码和响应体）交给您。
 
@@ -733,15 +1132,17 @@ Agent 的工具调用以 `data` part 的形式出现，用 `metadata.adk_type` �
   {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "Session has an active run 'run-…'", "details": [...]}}
   ```
 
-  同一会话里还有消息正在处理（400 `INVALID_ARGUMENT`）、任务不存在（404 `NOT_FOUND`）、订阅一个已失败或已取消的任务（400 `INVALID_ARGUMENT`；已完成的任务照常回放）时，Agent 都这样返回。
-- **JSON-RPC**：HTTP 200，响应体是 JSON-RPC `error` 对象，目前 v0.3 方法一律返回错误码 `-32603`。v1.0 的流式方法如果在开始前就被拒绝，返回的是这个 JSON 对象（`Content-Type: application/json`），而不是事件流；v0.3 的流把它作为一个事件发出。少数情况下 JSON-RPC 请求也会以 HTTP 错误状态码被拒绝，所以请先检查状态码。
+  同一会话里还有消息正在处理（400 `INVALID_ARGUMENT`）、消息没有 `messageId`（400 `INVALID_ARGUMENT`）、任务不存在或不是您发起的（404 `NOT_FOUND`）、取消一个已经结束的任务（400 `FAILED_PRECONDITION`）、订阅一个已失败或已取消的任务（400 `INVALID_ARGUMENT`；已完成的任务照常回放）时，Agent 都这样返回。
 
-**流中途断开。** 流开始之后，MemoryLake 不会往里添加任何内容，也没有错误事件，流只是结束。完整的流总是以最终状态结束：`TASK_STATE_COMPLETED`、`TASK_STATE_FAILED`、`TASK_STATE_CANCELED` 或 `TASK_STATE_INPUT_REQUIRED`（v0.3 JSON-RPC 中是带 `"final": true` 的状态更新）。`TASK_STATE_INPUT_REQUIRED` 表示 Agent 在等您回复：用同一个 `taskId` 发一条新消息即可，不用订阅。如果流结束时没有收到最终状态，说明它被截断了，可以[订阅这个任务](#跟踪任务)接着获取。
+  v0.3 的流式路由（`/v1/message:stream` 和 `/v1/tasks/{taskId}:subscribe`）是例外：目前它们无法转达 Agent 的拒绝，您会收到 `200` 和一个没有任何事件就结束的流。要拿到状态码和原因，请使用 v1.0 路由。
+- **JSON-RPC**：HTTP 200，响应体是 JSON-RPC `error` 对象，目前 v0.3 方法一律返回错误码 `-32603`。v1.0 方法在会话正忙时返回 `-32600`，参数无效时返回 `-32602`，任务不存在时返回 `-32001`，任务不能取消时返回 `-32002`，缺少 `A2A-Version: 1.0` 请求头时返回 `-32009`。v1.0 的流式方法如果在开始前就被拒绝，返回的是这个 JSON 对象（`Content-Type: application/json`），而不是事件流；v0.3 的流把它作为一个事件发出。少数情况下 JSON-RPC 请求也会以 HTTP 错误状态码被拒绝，所以请先检查状态码。
+
+**流中途断开。** 流开始之后，MemoryLake 不会往里添加任何内容：与 Agent 的连接中断时没有错误事件，流只是结束。完整的 `message:stream` 总是以最终状态结束：`TASK_STATE_COMPLETED`、`TASK_STATE_FAILED`、`TASK_STATE_CANCELED` 或 `TASK_STATE_INPUT_REQUIRED`（`TASK_STATE_INPUT_REQUIRED` 表示 Agent 在[等您回复](#回复-agent-的提问)）。如果流结束时没有收到其中任何一个状态，说明它被截断了；例外是 v0.3 REST 的流一个事件都没有就结束，这表示请求被拒绝，见上文。请[查询任务](#跟踪任务)的状态：仍在执行或已完成时，订阅它即可拿到其余内容；已被取消时，请重新发送消息。
 
 **Agent 无法回答。** Agent 不可用或出错时，请求返回 500，响应体是标准错误响应体，`error_code` 为 `INTERNAL_ERROR`。`message` 里可能带有 trace ID，联系支持时请提供它。
 
 ### v0.3 的差异
 
-- **JSON-RPC。** result 直接就是任务，带 `"kind": "task"`。流事件带 `"kind": "status-update"` 或 `"artifact-update"`，最后一个状态更新带 `"final": true`。状态用小写，例如 `completed`、`failed`、`canceled`、`submitted`、`working`；角色为 `user` 和 `agent`。每个 part 都带 `kind`：`{"kind": "text", "text": ...}`、`{"kind": "data", "data": {...}}` 或 `{"kind": "file", "file": {...}}`。
+- **JSON-RPC。** result 直接就是任务，带 `"kind": "task"`。流事件带 `"kind": "status-update"` 或 `"artifact-update"`，最后一个状态更新带 `"final": true`，但 Agent 在等您回复时例外：这时流以状态 `input-required` 结束，且为 `"final": false`。状态用小写，例如 `completed`、`failed`、`canceled`、`submitted`、`working`、`input-required`；角色为 `user` 和 `agent`。每个 part 都带 `kind`：`{"kind": "text", "text": ...}`、`{"kind": "data", "data": {...}}` 或 `{"kind": "file", "file": {...}}`。
 - **REST。** 状态拼写与 v1.0 相同，只有已取消拼作 `TASK_STATE_CANCELLED`。消息的 part 放在 `content` 下而不是 `parts`，data part 的形式是 `{"data": {"data": {...}}}`。`GET` 返回的任务不带 `timestamp`。
-- **REST 的默认值。** 不传 `blocking` 时，`message:send` 会立即返回而不是等待；不传 `historyLength` 时不返回 `history`。请显式设置这两个字段。
+- **REST 的默认值。** 不传 `blocking` 时，`message:send` 会立即返回而不是等待；不传 `historyLength` 时不返回 `history`，其中的[引用来源](#引用来源)也就拿不到。请显式设置这两个字段。

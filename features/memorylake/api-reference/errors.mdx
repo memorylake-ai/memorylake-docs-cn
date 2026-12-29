@@ -92,7 +92,7 @@ description: "理解和处理 API 错误"
 }
 ```
 
-所有 MemoryLake API 接口都按这一格式返回错误，包括请求到达服务之前就被拒绝的情况：API Key 缺失或无效（`401`）、Key 从不被允许的地址调用（`403`）、超出速率限制（`429`）、服务无法连接（`502`）以及维护中（`503`）。唯一的例外是 [Memory Router](/features/memory-router/api-reference/overview) 的推理端点：它们保持模型厂商的格式。就某个请求联系支持团队时，请提供它的 `X-Trace-ID` 响应头。
+所有 MemoryLake API 接口都按这一格式返回错误，包括请求到达服务之前就被拒绝的情况：API Key 缺失或无效（`401`）、Key 从不被允许的地址调用（`403`）、超出速率限制（`429`）、服务无法连接（`502`）以及维护中（`503`）。有两个例外：[Memory Router](/features/memory-router/api-reference/overview) 的推理端点保持模型厂商的格式；在 [A2A](/features/memorylake/api-reference/a2a/overview#错误) 接口上，Agent 自己的拒绝保持 A2A 规范的格式。就某个请求联系支持团队时，请提供它的 `X-Trace-ID` 响应头。
 
 <Note>
 2026 年 10 月之前，上述拒绝使用的是另一种响应体 `{"error": {"message", "type"}}`。如果您的代码读取的是 `error.message`，请改为读取 `message` 和 `error_code`。
