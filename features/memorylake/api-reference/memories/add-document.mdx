@@ -24,6 +24,8 @@ POST /openapi/memorylake/api/v1/projects/{id}/documents
 - `PERSONAL_SPACE` —— 您自己个人空间里的所有文件。
 - `ROOT` —— 您在整个文件库中能看到的所有文件。
 
+要导入文件的某个历史版本，在 `drive_items` 中写出文件，并带上从[列出文件版本](/features/memorylake/api-reference/library/list-file-versions)取得的 `version`。规则与[导入文档](/features/memorylake/api-reference/v3-documents/import-documents#按版本导入文件)相同。
+
 如果要添加的文件尚未在文件库中，请先使用[文件库上传流程](/features/memorylake/api-reference/library/overview#上传文件（端到端）)上传文件。
 
 <Note>
@@ -43,9 +45,27 @@ POST /openapi/memorylake/api/v1/projects/{id}/documents
 
 ### 请求体
 
-<ParamField body="drive_item_ids" type="array" required>
-要导入的文件库项 ID。接受文件和目录 ID 的任意组合 —— 目录会递归展开为所有后代文件，不支持的项类型会被静默跳过。也接受[别名](/features/memorylake/api-reference/library/overview#条目-id-别名) `MY_SPACE`、`TEAM_SPACE`、`PERSONAL_SPACE` 和 `ROOT`。
+`drive_item_ids`、`drive_items` 至少给出一个，也可以都给，两者中的条目一起导入。
+
+<ParamField body="drive_item_ids" type="array">
+要导入的文件库项 ID。接受文件和目录 ID 的任意组合 —— 目录会递归展开为所有后代文件，不支持的项类型会被静默跳过。也接受[别名](/features/memorylake/api-reference/library/overview#条目-id-别名) `MY_SPACE`、`TEAM_SPACE`、`PERSONAL_SPACE` 和 `ROOT`。这里点名的文件，文档跟随文件。
 </ParamField>
+
+<ParamField body="drive_items" type="array">
+要导入的条目，每一项可以指定文件的某一版。
+<Expandable title="条目">
+  <ParamField body="id" type="string" required>
+  文件或文件夹 ID，与 `drive_item_ids` 中的写法相同。只有不带 `version` 的项才接受别名。
+  </ParamField>
+  <ParamField body="version" type="string">
+  导入文件的这一版（取值来自[列出文件版本](/features/memorylake/api-reference/library/list-file-versions)），文档固定在这一版。只有文件能指定版本。省略时导入文件现在的内容。
+  </ParamField>
+</Expandable>
+</ParamField>
+
+一个项目里，一个文件只有一份文档，要么跟随文件，要么固定某一版，且状态不会改变：见[每个文件一份文档](/features/memorylake/api-reference/v3-documents/import-documents#每个文件一份文档)。请求中点名的文件如果项目里已有：文档与请求的状态相同时返回 `duplicate`，不同时以 `DOCUMENT_VERSION_CONFLICT` 失败。经由所请求的文件夹展开得到的文件，项目里已有时，任一状态都返回 `duplicate`。
+
+以下情况整个请求以 `400 INVALID_ARGUMENT` 被拒绝，任何文件都不会被导入：两个字段都没有给出条目；`drive_items` 中的某一项给别名指定了 `version`；同一个条目以两种状态出现（两个不同的版本，或一处带版本、一处不带）。
 
 <RequestExample>
 ```bash cURL
@@ -87,6 +107,18 @@ print(f"imported {resp['data']['success_count']}, failed {resp['data']['failure_
 <Expandable title="批量创建结果">
   <ResponseField name="success_count" type="integer">成功导入为文档的文件数量</ResponseField>
   <ResponseField name="failure_count" type="integer">导入失败的文件数量</ResponseField>
+  <ResponseField name="duplicate_count" type="integer">因项目里已有而被跳过的文件数量</ResponseField>
+  <ResponseField name="details" type="array">
+  每一项的导入结果，最多 100 项。
+  <Expandable title="导入详情">
+    <ResponseField name="result" type="string">`success`、`failed` 或 `duplicate`。</ResponseField>
+    <ResponseField name="drive_item_id" type="string">已处理的文件库条目 ID。</ResponseField>
+    <ResponseField name="version" type="string">请求该条目时指定的版本，与 `drive_items` 中传入的相同。请求时没有指定版本，或文件是经由所请求的文件夹展开得到的，则缺失。</ResponseField>
+    <ResponseField name="document_id" type="string">该文件在项目中的文档 ID。当 `result` 为 `success` 或 `duplicate` 时存在；`result` 为 `failed` 且错误码为 `DOCUMENT_VERSION_CONFLICT` 时也存在，此时是项目里已有的那份文档。</ResponseField>
+    <ResponseField name="error_code" type="string">失败原因，仅当 `result` 为 `failed` 时存在。除了[导入文档](/features/memorylake/api-reference/v3-documents/import-documents)列出的错误码，指定了版本的条目还可能以 `DRIVE_VERSION_NOT_FOUND`、`DRIVE_INVALID_VERSION`、`DRIVE_VERSION_UNSUPPORTED` 或 `DOCUMENT_VERSION_CONFLICT` 失败，给文件夹指定版本则以 `INVALID_ARGUMENT` 失败。</ResponseField>
+  </Expandable>
+  </ResponseField>
+  <ResponseField name="details_truncated" type="boolean">为 `true` 时，`details` 在 100 项处被截断。</ResponseField>
 </Expandable>
 </ResponseField>
 

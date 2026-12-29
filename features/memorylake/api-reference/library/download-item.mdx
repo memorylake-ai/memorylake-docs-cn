@@ -19,6 +19,14 @@ GET /openapi/memorylake/api/v1/drives/items/{item_id}/binary
 要下载的文件的 ID。文件夹（包括 `MY_SPACE`）不能下载。
 </ParamField>
 
+### 查询参数
+
+<ParamField query="version" type="string">
+下载文件的这一版，而不是它现在的内容。取值来自[列出文件版本](/features/memorylake/api-reference/library/list-file-versions)，原样传入，做 URL 编码。省略时下载当前内容。读取历史版本不需要读文件以外的权限。
+
+对上传到 MemoryLake 的文件，下载的文件以这一版的名称命名（版本列表中的 `name`）；这一版没有名称时，用文件现在的名称。连接的文件库中的文件，由其存储决定文件名。
+</ParamField>
+
 ### 跟随跳转
 
 `Location` 头里的存储地址自带签名：
@@ -26,7 +34,7 @@ GET /openapi/memorylake/api/v1/drives/items/{item_id}/binary
 - **请求它时不要带您的 API Key。** 如果请求同时带了 `Authorization` 头，存储会拒绝。`curl -L` 和 Python 的 `requests` 跟随跳转时会自动去掉这个头。如果您的 HTTP 客户端跟随跳转时会转发请求头，请关闭自动跳转，自己去请求 `Location` 里的地址。
 - **拿到后立即使用。** 这个地址很快会过期。之后还需要这个文件时，请重新调用本接口，不要保存这个地址。
 
-文件会以附件形式下载，文件名与文件库中的条目名称相同。
+文件会以附件形式下载，文件名与文件库中的条目名称相同（带 `version` 时见上文）。
 
 <RequestExample>
 ```bash cURL
@@ -35,17 +43,24 @@ curl -L 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6
   -o report.pdf
 ```
 
+```bash One version
+curl -L 'https://app.memorylake.cn/openapi/memorylake/api/v1/drives/items/sc-5c6bf0f82d624a20a6fa4696997bdd46:7d8cf1e93f634b31b5/binary?version=2' \
+  -H 'Authorization: Bearer sk_xxxxxx' \
+  -o report-v2.pdf
+```
+
 ```python Python
 import requests
 
 BASE = "https://app.memorylake.cn/openapi/memorylake/api/v1"
 HEADERS = {"Authorization": "Bearer sk_xxxxxx"}
 
-def download_item(item_id: str, path: str) -> None:
-    """把文件库中的文件下载到本地路径。"""
+def download_item(item_id: str, path: str, version: str | None = None) -> None:
+    """把文件库中的文件（或它的某一版）下载到本地路径。"""
     resp = requests.get(
         f"{BASE}/drives/items/{item_id}/binary",
         headers=HEADERS,
+        params={"version": version} if version else None,  # requests 会做 URL 编码
         stream=True,  # 会跟随 303，并在跳转时去掉 API Key
     )
     resp.raise_for_status()
@@ -67,6 +82,10 @@ def download_item(item_id: str, path: str) -> None:
 | 状态码 | 错误码 | 何时出现 |
 |--------|--------|----------|
 | `400` | `DOWNLOAD_NOT_SUPPORTED` | 条目是文件夹，或因其他原因不能下载 |
+| `400` | `DRIVE_VERSION_UNSUPPORTED` | 带了 `version`：文件所在的存储不支持历史版本。去掉 `version` |
+| `400` | `DRIVE_INVALID_VERSION` | 带了 `version`：取值不符合文件所在存储的版本写法。请从[列出文件版本](/features/memorylake/api-reference/library/list-file-versions)原样取值 |
+| `400` | `INVALID_ARGUMENT` | 带了 `version`：存储因其他原因无法执行请求 |
+| `404` | `DRIVE_VERSION_NOT_FOUND` | 带了 `version`：文件存在，但没有这个版本，或存储已不再保留它。重新列出版本，从中取一个 |
 | `404` | — | 没有这个 `item_id` 的条目。该响应没有响应体 |
 
 <ResponseExample>
@@ -81,6 +100,14 @@ Content-Length: 0
   "success": false,
   "message": "This resource does not support download",
   "error_code": "DOWNLOAD_NOT_SUPPORTED"
+}
+```
+
+```json Version not found (404)
+{
+  "success": false,
+  "message": "The file has no version 7 (it never had it, or no longer keeps it)",
+  "error_code": "DRIVE_VERSION_NOT_FOUND"
 }
 ```
 </ResponseExample>
